@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, time, timedelta
 from html import escape
+from urllib.parse import urlencode
 
 import pandas as pd
 import streamlit as st
@@ -91,6 +92,9 @@ with st.sidebar:
         if found_place.place:
             place = found_place.place
             city = place.label
+            # Full postcode only for the directions links: kept in this session, never
+            # sent to Claude, saved or logged.
+            st.session_state["directions_from"] = found_place.trimmed_from or place.outcode
             st.caption(f"📍 {place.label}")
             if found_place.trimmed_from:
                 st.caption(f"Using only the first half of your postcode ({place.outcode}). "
@@ -98,6 +102,9 @@ with st.sidebar:
         else:
             st.warning(f"{found_place.error} Check it, or type your town instead.")
             city = st.text_input("Your town", placeholder="e.g. Hatfield").strip()
+            st.session_state["directions_from"] = city
+    else:
+        st.session_state.pop("directions_from", None)
     max_travel = st.selectbox("How far will you travel?",
                               ["same town only", "within 30 minutes", "within 1 hour by train",
                                "anywhere in London", "online only"], index=2)
@@ -224,6 +231,18 @@ elif st.session_state.get("searched") and not events:
             "or more event types.")
 
 # ---------- Results ----------
+def is_online(e) -> bool:
+    fmt = (e.format or "").lower()
+    if "person" in fmt or "hybrid" in fmt:
+        return False
+    return "online" in fmt or "virtual" in fmt or (e.location or "").strip().lower() in ("online", "virtual")
+
+
+def directions_url(origin: str, destination: str) -> str:
+    return "https://www.google.com/maps/dir/?" + urlencode(
+        {"api": 1, "origin": origin, "destination": destination, "travelmode": "transit"})
+
+
 def show_autofill(res: AutofillResult, i: int) -> None:
     show = {"filled": st.success, "no_form": st.warning, "login": st.warning,
             "blocked": st.warning, "error": st.error}.get(res.status, st.info)
@@ -309,9 +328,12 @@ if events:
                 st.markdown(f"**Why it fits you:** {e.why_it_fits}")
             if e.networking_tip:
                 st.html(f'<div class="dutha-tip"><b>Networking tip</b> · {escape(e.networking_tip)}</div>')
-            l, m, r = st.columns([1, 1, 1])
+            l, d, m, r = st.columns(4)
             if e.url:
                 l.link_button("Open event page", e.url)
+            origin = st.session_state.get("directions_from")
+            if origin and e.location and not is_online(e):
+                d.link_button("🚌 Get directions", directions_url(origin, e.location))
             again = window_open(e) and f"autofill_{i}" in st.session_state
             if m.button("🔁 Scan & fill again" if again else "✍️ I want to attend", key=f"attend_{i}",
                         disabled=not e.url, help="Opens the registration page in a browser window and "
