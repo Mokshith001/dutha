@@ -9,6 +9,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from dutha.agent import find_events, load_sample_events
+from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
 from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
 from dutha.profile import RegistrationProfile, load_profile, save_profile
@@ -126,6 +127,25 @@ if st.button("🔎 Send Dutha out", type="primary", width="stretch"):
 events = st.session_state.get("events", [])
 
 # ---------- Results ----------
+def show_autofill(res: AutofillResult, i: int) -> None:
+    show = {"filled": st.success, "no_form": st.warning, "login": st.warning,
+            "blocked": st.warning, "error": st.error}.get(res.status, st.info)
+    show(res.message)
+    if res.filled:
+        st.markdown("**Filled in**")
+        st.dataframe(pd.DataFrame(res.filled).rename(columns=str.capitalize),
+                     hide_index=True, width="stretch", key=f"filled_{i}")
+    if res.skipped:
+        st.markdown("**Skipped**")
+        st.dataframe(pd.DataFrame(res.skipped).rename(columns=str.capitalize),
+                     hide_index=True, width="stretch", key=f"skipped_{i}")
+    if res.show_copy_box and res.copy_text:
+        with st.expander("📋 Copy my details", expanded=res.status != "filled"):
+            st.caption("Paste these into the form yourself (use the copy icon).")
+            st.code(res.copy_text, language=None, wrap_lines=True)
+
+
+
 if events:
     st.subheader("3. Your picks")
     chosen = []
@@ -171,11 +191,24 @@ if events:
                 st.markdown(f"**Why it fits you:** {e.why_it_fits}")
             if e.networking_tip:
                 st.info(f"💡 {e.networking_tip}")
-            l, r = st.columns([1, 1])
+            l, m, r = st.columns([1, 1, 1])
             if e.url:
                 l.link_button("Open event page", e.url)
+            again = window_open(e) and f"autofill_{i}" in st.session_state
+            if m.button("🔁 Scan & fill again" if again else "✍️ I want to attend", key=f"attend_{i}",
+                        disabled=not e.url, help="Opens the registration page in a browser window and "
+                        "fills in your details. Dutha never submits or pays."):
+                if reg_profile.is_empty():
+                    st.warning("Add your name and email under **My profile** in the sidebar first.")
+                else:
+                    with st.spinner("Opening the registration page and filling it in..."):
+                        st.session_state[f"autofill_{i}"] = attend(
+                            e, reg_profile, api_key="" if demo else api_key)
+                    st.rerun()  # redraw so the button switches to "Scan & fill again"
             if r.checkbox("Add to my plan", key=f"pick_{i}"):
                 chosen.append(e)
+            if f"autofill_{i}" in st.session_state:
+                show_autofill(st.session_state[f"autofill_{i}"], i)
 
     if chosen:
         st.download_button(

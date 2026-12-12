@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Test event registration</title></head>
+<body>
+<input type="search" placeholder="Search events">
+<h1>Register for Test Meetup</h1>
+<form id="reg" onsubmit="window.__submitted = true; return false;">
+  <label for="fn">First name</label> <input id="fn" name="first_name" required><br>
+  <label for="ln">Last name</label> <input id="ln" name="last_name" required><br>
+  <label for="em">Email address</label> <input id="em" type="email" name="email" required><br>
+  <label for="ph">Mobile number</label> <input id="ph" type="tel" name="phone"><br>
+  <label for="uni">University</label>
+  <select id="uni" name="university">
+    <option value="">Choose...</option>
+    <option>Example University</option>
+    <option>University of Oxford</option>
+    <option>Other</option>
+  </select><br>
+  <fieldset><legend>Year of study</legend>
+    <label><input type="radio" name="year" value="1"> First year</label>
+    <label><input type="radio" name="year" value="2"> Second year</label>
+    <label><input type="radio" name="year" value="final"> Final year</label>
+  </fieldset>
+  <label for="li">LinkedIn profile</label> <input id="li" type="url" name="linkedin"><br>
+  <label for="why">Why do you want to attend?</label> <textarea id="why" name="why"></textarea><br>
+  <label for="tshirt">T-shirt size</label> <input id="tshirt" name="tshirt"><br>
+  <label for="card">Card number</label> <input id="card" name="cardnumber" autocomplete="cc-number"><br>
+  <label><input type="checkbox" id="terms" name="terms"> I agree to the terms and conditions</label><br>
+  <button type="submit" onclick="window.__clicked = true">Register</button>
+</form>
+</body>
+</html>
