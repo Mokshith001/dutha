@@ -83,26 +83,25 @@ def price(amount: float | None) -> str:
 # ---------- Sidebar: who you are ----------
 with st.sidebar:
     st.header("About you")
-    city = st.text_input("Where are you based?", "")
+    city = st.text_input("Where are you based?", placeholder="e.g. London, Manchester").strip()
     max_travel = st.selectbox("How far will you travel?",
                               ["same town only", "within 30 minutes", "within 1 hour by train",
                                "anywhere in London", "online only"], index=2)
     interests = st.multiselect(
         "Interests",
         ["Tech & AI", "Business & startups", "Finance", "Marketing", "Design & creative",
-         "Healthcare", "Law", "Engineering", "Education", "Social impact", "Arts & culture"],
-        default=["Tech & AI"])
+         "Healthcare", "Law", "Engineering", "Education", "Social impact", "Arts & culture"])
     extra = st.text_input("Anything else? (comma separated)", "")
     if extra:
         interests += [x.strip() for x in extra.split(",") if x.strip()]
     goals = st.multiselect(
         "What do you want from events?",
         ["Find an internship", "Meet engineers in my field", "Learn new skills",
-         "Find hackathon teammates", "Practise networking", "Meet founders", "Free food & fun"],
-        default=["Find an internship", "Meet engineers in my field"])
+         "Find hackathon teammates", "Practise networking", "Meet founders", "Free food & fun"])
     event_types = st.multiselect("Event types", EVENT_TYPES, default=EVENT_TYPES)
     budget = st.slider("Max cost per event (ticket + travel), GBP", 0, 100, 20)
-    about_me = st.text_area("One line about you", "")
+    about_me = st.text_area("One line about you",
+                            placeholder="e.g. Final-year CS student looking for internships").strip()
 
     st.divider()
     st.header("My profile")
@@ -177,9 +176,12 @@ if not api_key:
 elif left == 0:
     st.warning(f"You've used all {config.SEARCHES_PER_SESSION} searches for this visit. "
                "Your results are still here, and Prep me, Follow up and My plan still work.")
+elif not city:
+    st.info("Fill in **Where are you based?** in the sidebar to find events near you.")
 else:
     st.caption(f"{left} of {config.SEARCHES_PER_SESSION} searches left for this visit.")
-if st.button("Find my events", type="primary", width="stretch", disabled=not api_key or left == 0):
+if st.button("Find my events", type="primary", width="stretch",
+             disabled=not api_key or left == 0 or not city):
     st.session_state.pop("search_error", None)
     if not limits.use_daily_search():
         st.session_state["search_error"] = ("Dutha has reached today's search limit for everyone "
