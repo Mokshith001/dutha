@@ -7,6 +7,10 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+EVENT_TYPES = ["Workshops", "Meetups", "Talks & panels", "Career fairs", "Hackathons",
+               "Networking socials", "Conferences", "Online webinars"]
+
+
 class TimeWindow(BaseModel):
     """A weekly free-time window, e.g. Saturday 10:00-18:00."""
     weekday: int  # 0 = Monday ... 6 = Sunday
@@ -22,6 +26,7 @@ class UserProfile(BaseModel):
     free_windows: list[TimeWindow] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list)
     goals: list[str] = Field(default_factory=list)
+    event_types: list[str] = Field(default_factory=lambda: list(EVENT_TYPES))
     max_budget_gbp: float = 0.0
     about_me: str = ""
 
@@ -32,6 +37,7 @@ class Event(BaseModel):
     start: Optional[datetime] = None
     end: Optional[datetime] = None
     location: Optional[str] = None
+    event_type: Optional[str] = None  # one of EVENT_TYPES, ideally
     format: Optional[str] = None  # in-person / online / hybrid
     url: Optional[str] = None
     ticket_cost_gbp: Optional[float] = None

@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 from dutha.agent import find_events, load_sample_events
 from dutha.ics import build_ics
-from dutha.models import TimeWindow, UserProfile
+from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
 from dutha.schedule import WEEKDAYS, annotate
 
 load_dotenv()
@@ -39,6 +39,7 @@ with st.sidebar:
         ["Find an internship", "Meet engineers in my field", "Learn new skills",
          "Find hackathon teammates", "Practise networking", "Meet founders", "Free food & fun"],
         default=["Find an internship", "Meet engineers in my field"])
+    event_types = st.multiselect("Event types", EVENT_TYPES, default=EVENT_TYPES)
     budget = st.slider("Max cost per event (ticket + travel), GBP", 0, 100, 20)
     about_me = st.text_area("One line about you", "")
 
@@ -75,7 +76,7 @@ windows = [
 
 profile = UserProfile(
     city=city, max_travel=max_travel, start_date=start_date, end_date=end_date,
-    free_windows=windows, interests=interests, goals=goals,
+    free_windows=windows, interests=interests, goals=goals, event_types=event_types,
     max_budget_gbp=float(budget), about_me=about_me,
 )
 
@@ -118,6 +119,8 @@ if events:
                 badges.append(":green-badge[Within budget]")
             elif e.within_budget is False:
                 badges.append(":red-badge[Over budget]")
+            if e.event_type:
+                badges.append(f":violet-badge[{e.event_type}]")
             if e.format:
                 badges.append(f":blue-badge[{e.format}]")
             st.markdown(f"📅 **{when}** · 📍 {e.location or 'TBC'}  \n" + " ".join(badges))
