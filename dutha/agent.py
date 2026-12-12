@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 import anthropic
@@ -45,9 +46,11 @@ Rules:
 - For ticket_cost_gbp use the cheapest standard ticket on the event page, including
   booking fees (look at the ticket section and the page's structured data, e.g.
   "lowPrice"). Use 0 only when the page says the event is free.
-- travel_cost_gbp is the full ROUND TRIP from the user's city to the venue and back:
-  e.g. a UK off-peak return train with a 16-25 railcard, plus any tube/bus. Never give
-  a single fare. Use 0 for online events or events in the same town.
+- travel_cost_gbp is your ESTIMATE of the full ROUND TRIP from the user's city to the
+  venue and back: e.g. a UK off-peak return train with a 16-25 railcard, plus any
+  tube/bus. Always give a number for in-person events (an estimate is expected; you
+  do not need to look fares up). Never give a single fare. Use 0 for online events
+  or events in the same town.
 - Be specific in what_you_gain: name the kind of people, skills or opportunities.
 - Return up to 10 events, best first. Fewer is fine: do not pad the list with weak
   matches (fit_score below 50) or events you could not verify.
@@ -147,5 +150,17 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
 
 
 def load_sample_events() -> list[Event]:
+    """Events for demo mode: real, checked results from demo_cache.json when it exists
+    and still has upcoming events, otherwise the made-up sample_events.json."""
+    cache = Path(__file__).with_name("demo_cache.json")
+    if cache.exists():
+        try:
+            events = [Event.model_validate(e) for e in json.loads(cache.read_text(encoding="utf-8"))]
+            now = datetime.now()
+            upcoming = [e for e in events if e.start and (e.end or e.start) >= now]
+            if upcoming:
+                return upcoming
+        except (ValueError, OSError):
+            pass  # broken cache: fall back to the samples
     path = Path(__file__).with_name("sample_events.json")
-    return [Event.model_validate(e) for e in json.loads(path.read_text())]
+    return [Event.model_validate(e) for e in json.loads(path.read_text(encoding="utf-8"))]

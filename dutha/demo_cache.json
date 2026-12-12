@@ -1,0 +1,90 @@
+[
+  {
+    "name": "AWS AI In Practice #8 (Holiday Social)",
+    "organiser": "AWS AI in Practice (joint event with AWS User Group UK)",
+    "start": "2026-12-16T18:00:00",
+    "end": "2026-12-16T21:00:00",
+    "location": "AutogenAI, 123 Pentonville Rd, London N1 9LG",
+    "event_type": "Networking socials",
+    "format": "in-person",
+    "url": "https://www.meetup.com/awsuguk-ai-in-practice/events/311421635/",
+    "ticket_cost_gbp": null,
+    "travel_cost_gbp": 15.0,
+    "cost_notes": "The event page does not state a ticket price, so this is null. Food and drink are provided by sponsors. Travel is an estimate: a return trip to King's Cross with a railcard plus a short tube or bus leg.",
+    "what_you_gain": [
+      "Informal conversations with engineers and data practitioners who build AI systems on AWS, useful for understanding day-to-day ML engineering work",
+      "Leads on teams hiring interns or junior ML engineers, since the group draws engineers, data experts and tech leaders",
+      "A low-pressure way to build a first-name relationship with people before asking about internships"
+    ],
+    "who_you_will_meet": "Cloud and ML engineers, data scientists, DevOps practitioners and tech leads from London companies working on production AI",
+    "fit_score": 78,
+    "why_it_fits": "It is an in-person evening on your Wednesday window, aimed at people building AI systems, which matches your goal of meeting engineers in AI/ML. It is a social rather than a talks event, so it suits casual introductions.",
+    "networking_tip": "Arrive at 18:00 for registration and ask the people beside you which AI or ML problems their team is solving, then ask whether they know of intern openings."
+  },
+  {
+    "name": "ForgeHacks December 2026 (online AI hackathon for students)",
+    "organiser": "ForgeHacks (student-run, fiscally sponsored by The Hack Foundation)",
+    "start": "2026-12-19T17:00:00",
+    "end": "2026-12-27T23:59:00",
+    "location": "Online (Devpost registration; Discord community)",
+    "event_type": "Hackathons",
+    "format": "online",
+    "url": "https://forgehacks-december-2026.devpost.com/",
+    "ticket_cost_gbp": 0.0,
+    "travel_cost_gbp": 0.0,
+    "cost_notes": "The event page says entry is free. It is fully online, so travel is 0. The event runs 19 to 27 December; the start time is taken from the page's structured data (12:00 US Eastern, which is 17:00 UK time).",
+    "what_you_gain": [
+      "A portfolio project built around AI, which you can show to recruiters for internship applications",
+      "Teamwork with students from many countries, and a chance to find teammates for future hackathons",
+      "Feedback from industry judges, including engineers from large tech and AI companies, on the judges list"
+    ],
+    "who_you_will_meet": "Students from around the world building with AI, plus judges and mentors who are working engineers at companies such as large tech firms, AI startups and banks",
+    "fit_score": 72,
+    "why_it_fits": "It is a free, student-focused AI build event that starts on your Saturday. Its judge and mentor pool includes working AI and ML engineers, which fits your goal of meeting engineers in your field. It is online, so it needs no travel.",
+    "networking_tip": "Post in the Discord early to find a teammate with complementary skills, then ask the mentors or judges about their AI teams' intern hiring after your submission."
+  },
+  {
+    "name": "Mindstone London December AI Meetup",
+    "organiser": "Mindstone",
+    "start": "2026-12-15T18:00:00",
+    "end": "2026-12-15T21:00:00",
+    "location": "Inspire St James, Clerkenwell Close, London EC1R 0EA",
+    "event_type": "Meetups",
+    "format": "in-person",
+    "url": "https://community.mindstone.com/events/mindstone-london-december-ai-meetup-2026",
+    "ticket_cost_gbp": 0.0,
+    "travel_cost_gbp": 20.0,
+    "cost_notes": "The Mindstone event page lists attendance as free (80+ spots left at time of checking). Travel is an estimate for a round trip to Clerkenwell with a tube leg; I did not verify live fares. Note: this is a Tuesday evening, outside your Wed/Thu/Sat/Sun free windows, so you would need to move a commitment to attend.",
+    "what_you_gain": [
+      "Hands-on talks on building products with LLMs and practical AI workflows, useful for discussing projects in internship interviews",
+      "A large London AI audience with built-in networking time after the talks",
+      "Easy access to people who work on applied AI, including founders and practitioners"
+    ],
+    "who_you_will_meet": "AI builders, product engineers, founders and practitioners interested in applied LLM work and productivity tools",
+    "fit_score": 72,
+    "why_it_fits": "It is a practical AI meetup with a networking element and a free ticket, which fits an AI/ML student looking for engineers in the field. The main drawback is that it falls on a Tuesday, outside your stated free windows.",
+    "networking_tip": "Ask the speakers which technical problems their teams are hiring for, then follow up on LinkedIn with a short note about your internship search."
+  },
+  {
+    "name": "Enterprise AI Showcase (December) / End of Year Celebration",
+    "organiser": "London AI Developers Group",
+    "start": "2026-12-15T18:00:00",
+    "end": "2026-12-15T21:00:00",
+    "location": "Barclays Innovation Hub Powered by Eagle Labs, 41 Luke St, London EC2A 4DP",
+    "event_type": "Meetups",
+    "format": "in-person",
+    "url": "https://www.meetup.com/london-ai-tech-talk/events/317385922/",
+    "ticket_cost_gbp": null,
+    "travel_cost_gbp": null,
+    "cost_notes": "The page does not state a ticket price. Registration is required through the aicamp.ai event website. Travel not verified: I could not confirm a return fare to London, so please check the price with a 16-25 railcard. Falls on a Tuesday, outside your free windows.",
+    "what_you_gain": [
+      "Three engineering tech talks on agents, LLM cost control and team throughput",
+      "A dedicated check-in, open discussion and mixer block for talking to engineers",
+      "Exposure to working AI engineers at SAP, Aiven and Conduktor-type companies"
+    ],
+    "who_you_will_meet": "Working AI and ML developers, backend and platform engineers, and tech leads in London's AI developer community.",
+    "fit_score": 65,
+    "why_it_fits": "It is one of the most engineer-heavy AI evenings in London in this window, with a long mixer that is good for meeting people who build AI systems day to day. It falls on a Tuesday, outside your free windows.",
+    "networking_tip": "Register early on the aicamp.ai page, then use the 8:30pm open discussion and mixer to ask speakers which AI projects their teams hire interns for."
+  }
+]
