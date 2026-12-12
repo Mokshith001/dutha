@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from dutha.agent import find_events, load_sample_events
 from dutha.ics import build_ics
 from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
+from dutha.profile import RegistrationProfile, load_profile, save_profile
 from dutha.schedule import WEEKDAYS, annotate
 
 load_dotenv()
@@ -42,6 +43,31 @@ with st.sidebar:
     event_types = st.multiselect("Event types", EVENT_TYPES, default=EVENT_TYPES)
     budget = st.slider("Max cost per event (ticket + travel), GBP", 0, 100, 20)
     about_me = st.text_area("One line about you", "")
+
+    st.divider()
+    st.header("My profile")
+    st.caption("Used to fill in event registration forms. Saved only on this computer (profile.json).")
+    if "reg_profile" not in st.session_state:
+        st.session_state["reg_profile"] = load_profile()
+    saved = st.session_state["reg_profile"]
+    with st.form("profile_form", border=False):
+        full_name = st.text_input("Full name", saved.full_name)
+        email = st.text_input("Email", saved.email)
+        phone = st.text_input("Phone (optional)", saved.phone)
+        university = st.text_input("University", saved.university)
+        course = st.text_input("Course", saved.course)
+        year = st.text_input("Year (e.g. Final year, 2nd year)", saved.year)
+        linkedin_url = st.text_input("LinkedIn URL", saved.linkedin_url)
+        github_url = st.text_input("GitHub URL", saved.github_url)
+        bio = st.text_area("Short bio", saved.bio, height=80)
+        if st.form_submit_button("Save profile", width="stretch"):
+            st.session_state["reg_profile"] = RegistrationProfile(
+                full_name=full_name.strip(), email=email.strip(), phone=phone.strip(),
+                university=university.strip(), course=course.strip(), year=year.strip(),
+                linkedin_url=linkedin_url.strip(), github_url=github_url.strip(), bio=bio.strip())
+            save_profile(st.session_state["reg_profile"])
+            st.success("Profile saved.")
+    reg_profile = st.session_state["reg_profile"]
 
     st.divider()
     api_key = st.text_input("Anthropic API key", value=os.getenv("ANTHROPIC_API_KEY", ""), type="password")
