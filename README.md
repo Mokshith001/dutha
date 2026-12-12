@@ -46,7 +46,9 @@ Add `ANTHROPIC_API_KEY = "..."` in the app's **Secrets**. On the hosted app:
 
 ## Project layout
 ```
-app.py                 Streamlit UI
+app.py                 entry point: sidebar navigation
+find_events.py         main page (search and event cards)
+pages/                 Prep me, Follow up, My plan
 dutha/agent.py         Claude + web search agent, prompt, JSON parsing
 dutha/schedule.py      free-time and budget checks, ranking
 dutha/ics.py           calendar export
