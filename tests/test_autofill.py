@@ -57,6 +57,9 @@ def main() -> int:
         check(not page.is_checked("#terms"), "terms box NOT ticked")
         check(page.evaluate("!window.__submitted && !window.__clicked"), "form NOT submitted")
         check(val("input[type=search]") == "", "site search box ignored")
+        check(not page.is_checked("#ck1") and page.is_checked("#ck2"), "cookie banner untouched")
+        check(not any("geolocation" in s["field"] or "Analytics" in s["field"] for s in res.skipped),
+              "cookie banner not treated as a form")
         reasons = {s["field"]: s["reason"] for s in res.skipped}
         check(any("Payment" in r for r in reasons.values()), "card field reported as skipped")
         check(any("Consent" in r for r in reasons.values()), "terms box reported as skipped")
@@ -75,11 +78,29 @@ def main() -> int:
         check(page.eval_on_selector("#u", "e => e.value") == "", "login form NOT filled")
         check("asha@example.com" in res.copy_text, "copy box offered on login wall")
 
-        # 4. No form
+        # 4. Form behind a "Register" opener (like Luma)
         page.goto((FIXTURES / "no_form.html").as_uri())
         res = scan_and_fill(page, PROFILE, EVENT)
-        check(res.status == "no_form", f"no form detected ({res.status})")
-        check(page.evaluate("!window.__clicked"), "Register button NOT clicked")
+        check(page.evaluate("window.__opened === true"), "Register opener clicked to show the form")
+        check(res.status == "filled" and "Clicked" in res.message, f"form behind opener filled ({res.status})")
+        check(val("#n") == PROFILE.full_name and val("#e") == PROFILE.email, "name and email filled")
+        check(page.evaluate("!window.__submitted && !window.__clicked"), "form's own Register NOT clicked")
+        check(page.evaluate("!window.__paid"), "Pay now NOT clicked")
+
+        # 5. Info page: a rating widget is not a registration form; Buy is never clicked
+        page.goto((FIXTURES / "info_only.html").as_uri())
+        res = scan_and_fill(page, PROFILE, EVENT)
+        check(res.status == "no_form", f"rating widget is not a form ({res.status})")
+        check(not page.is_checked("input[value='1']") and not page.is_checked("input[value='0']"),
+              "rating radios untouched")
+        check(page.evaluate("!window.__paid"), "Buy tickets NOT clicked")
+
+        # 6. Sign-up wall behind "Attend" (like Meetup); header search box ignored
+        page.goto((FIXTURES / "signup_wall.html").as_uri())
+        res = scan_and_fill(page, PROFILE, EVENT)
+        check(res.status == "login", f"sign-up wall detected ({res.status})")
+        check(page.evaluate("!window.__oauth"), "Continue with Google NOT clicked")
+        check(val("header input") == "", "header search box ignored")
         browser.close()
 
     print("\nAll checks passed." if not check.failed else "\nSome checks FAILED.")

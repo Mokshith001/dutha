@@ -3,6 +3,10 @@
 <head><meta charset="utf-8"><title>Test event registration</title></head>
 <body>
 <input type="search" placeholder="Search events">
+<div id="onetrust-banner-sdk">
+  <label><input type="checkbox" id="ck1" class="switch"> Use precise geolocation data</label>
+  <label><input type="checkbox" id="ck2" checked> Analytics cookies</label>
+</div>
 <h1>Register for Test Meetup</h1>
 <form id="reg" onsubmit="window.__submitted = true; return false;">
   <label for="fn">First name</label> <input id="fn" name="first_name" required><br>

@@ -4,6 +4,16 @@
 <body>
 <h1>Test Meetup</h1>
 <p>Join us on Wednesday evening.</p>
-<button onclick="window.__clicked = true">Register</button>
+<!-- Like Luma: the form only appears after clicking Register -->
+<button type="button" onclick="window.__opened = true; document.getElementById('modal').hidden = false">Register</button>
+<div id="modal" role="dialog" hidden>
+  <form onsubmit="window.__submitted = true; return false;">
+    <label for="n">Name</label> <input id="n" name="name">
+    <label for="e">Email</label> <input id="e" type="email" name="email">
+    <label for="q">What are you hoping to get out of this meetup?</label> <textarea id="q"></textarea>
+    <button type="submit" onclick="window.__clicked = true">Register</button>
+  </form>
+</div>
+<button type="button" onclick="window.__paid = true">Pay now</button>
 </body>
 </html>

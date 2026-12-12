@@ -17,9 +17,12 @@ Built for the Merry Shipmas hackathon, 12–19 Dec 2026.
 5. Press **I want to attend** and Dutha opens the registration page in a Chromium
    window and fills in your details from **My profile** (saved locally in
    `profile.json`). Claude writes short, honest answers to free-text questions.
-   Dutha never clicks submit or pay, never ticks consent boxes and never touches
-   payment or password fields: you review and submit it yourself. If there's a
-   login wall, a bot check or no form, it gives you a "Copy my details" box instead.
+   If the form is hidden behind a button like Luma's "Register", Dutha clicks that
+   one button to open it (the browser is always logged out, so this can't complete
+   a registration). Dutha never clicks submit or pay, never ticks consent boxes,
+   never touches cookie banners, payment or password fields: you review and submit
+   it yourself. If there's a login wall, a bot check or no form, it gives you a
+   "Copy my details" box instead.
 
 ## Run it
 ```bash
@@ -41,7 +44,8 @@ dutha/autofill.py      registration form auto-fill (Playwright + Claude)
 dutha/profile.py       your registration details (profile.json)
 tests/test_autofill.py offline auto-fill checks: python tests/test_autofill.py
 dutha/models.py        data models
-dutha/sample_events.json  made-up events for demo mode
+dutha/demo_cache.json  real, checked events for demo mode (used while upcoming)
+dutha/sample_events.json  made-up events, used when the cache has expired
 ```
 
 ## Cost

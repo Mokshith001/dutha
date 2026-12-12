@@ -32,6 +32,10 @@ CONSENT = re.compile(r"agree|terms|consent|privacy|policy|subscribe|newsletter|m
                      r"code of conduct|accept|opt.?in", re.I)
 CAPTCHA_URL = re.compile(r"recaptcha|hcaptcha|turnstile|challenges\.cloudflare|arkoselabs|funcaptcha", re.I)
 LOGIN_URL = re.compile(r"/(login|log-in|signin|sign-in|sign_in|auth)(/|\?|$)", re.I)
+# Sign-in prompts that use buttons instead of a password field (e.g. Meetup's
+# "Sign up to attend this event" with Continue with Google / Apple).
+LOGIN_TEXT = re.compile(r"sign up to (attend|register|rsvp|join)|(log|sign) in to (attend|register|rsvp|"
+                        r"join|continue)|continue with (google|apple|facebook|github|linkedin)", re.I)
 BLOCK_TITLE = re.compile(r"just a moment|attention required|access denied|verify you are human", re.I)
 MAX_FIELDS = 60
 
@@ -65,12 +69,22 @@ COLLECT_JS = r"""
     return clean(el.name);
   };
   const SKIP = ['hidden', 'password', 'file', 'submit', 'button', 'reset', 'image', 'search'];
+  // Cookie/consent banners are not registration forms: never touch them.
+  const BANNER = '[id*="onetrust" i],[class*="onetrust" i],[id*="cookie" i],[class*="cookie" i],' +
+                 '[id*="consent" i],[class*="consent" i],[id*="gdpr" i],[class*="gdpr" i],[aria-label*="cookie" i]';
   const fields = [], groups = {};
   for (const el of document.querySelectorAll('input, textarea, select')) {
     const type = (el.tagName === 'INPUT' ? (el.type || 'text') : el.tagName).toLowerCase();
     if (SKIP.includes(type) || el.disabled || el.readOnly) continue;
+    if (el.closest(BANNER)) continue;
+    // Site navigation and search boxes (e.g. Meetup's header) are not part of a form we fill.
+    if (el.closest('header, nav, [role=search], [role=navigation], [role=banner]')) continue;
+    const hint = [el.placeholder, el.getAttribute('aria-label'), el.name, el.id].join(' ');
+    if (/search/i.test(hint) || ['q', 'query', 'keywords'].includes(el.name)) continue;
     const choice = type === 'radio' || type === 'checkbox';
-    if (!choice && !visible(el)) continue;
+    // Custom-styled radios/checkboxes hide the input but show its label.
+    const shown = visible(el) || (choice && el.labels && [...el.labels].some(visible));
+    if (!shown) continue;
     const id = 'f' + (n++);
     el.setAttribute('data-dutha-id', id);
     const f = {id, type, label: labelOf(el), name: el.name || '', placeholder: el.placeholder || '',
@@ -93,6 +107,29 @@ COLLECT_JS = r"""
   return {fields, n, password: !!document.querySelector('input[type=password]')};
 }
 """
+
+# Finds one button that OPENS a registration form (e.g. Luma's "Register"), marks it
+# and returns its text. Skips anything inside a form, submit buttons, links that open a
+# new tab, and anything about paying. This is safe because Dutha's browser always
+# starts logged out, so an opener can only show a form, never complete a registration.
+FIND_OPENER_JS = r"""
+() => {
+  const OK = /^(register|register now|rsvp|get tickets?|attend|join event|request to join|book now|book a place|reserve a spot|reserve your spot)$/i;
+  const BAD = /pay|checkout|check out|buy|purchase|order|confirm|complete|submit|save my spot/i;
+  for (const e of document.querySelectorAll('button, [role=button], a')) {
+    const t = (e.innerText || '').replace(/\s+/g, ' ').trim();
+    if (!OK.test(t) || BAD.test(t)) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (e.closest('form') || e.form) continue;  // part of a form: could submit it
+    if (e.tagName === 'A' && e.target === '_blank') continue;
+    e.setAttribute('data-dutha-open', '1');
+    return t;
+  }
+  return null;
+}
+"""
+TEXT_TYPES = {"text", "email", "tel", "url", "number", "textarea"}
 
 
 # ---------- What Claude returns ----------
@@ -276,8 +313,33 @@ def _apply(frame, f: dict, value: str) -> None:
         sel(f["id"]).fill(value, timeout=5000)
 
 
+def _login_prompt(page) -> bool:
+    try:
+        return bool(LOGIN_TEXT.search(page.evaluate("() => document.body.innerText")))
+    except Exception:
+        return False
+
+
+def _open_form(page) -> Optional[str]:
+    """Click one 'Register'-style opener on the top page. Returns its text, or None."""
+    try:
+        label = page.evaluate(FIND_OPENER_JS)
+        if not label:
+            return None
+        page.locator('[data-dutha-open="1"]').first.click(timeout=5000)
+        try:
+            page.wait_for_load_state("networkidle", timeout=6000)
+        except Exception:
+            pass
+        page.wait_for_timeout(1500)  # modals animate in
+        return label
+    except Exception:
+        return None
+
+
 def scan_and_fill(page, profile: RegistrationProfile, event: Event,
-                  api_key: str = "", model: Optional[str] = None) -> AutofillResult:
+                  api_key: str = "", model: Optional[str] = None,
+                  allow_open: bool = True) -> AutofillResult:
     url = page.url
     title = ""
     try:
@@ -317,7 +379,23 @@ def scan_and_fill(page, profile: RegistrationProfile, event: Event,
         else:
             candidates.append(f)
 
-    if not candidates:
+    if not any(f["type"] in TEXT_TYPES for f in candidates):
+        # No text fields: not a registration form (yet). Try opening one once.
+        opened = _open_form(page) if allow_open else None
+        if opened:
+            res = scan_and_fill(page, profile, event, api_key, model, allow_open=False)
+            if res.status == "no_form" and _login_prompt(page):
+                res.status = "login"
+                res.message = (f"Clicked “{opened}”, and the site wants you to sign in first. Sign in "
+                               "in the browser window, open the registration form, then press "
+                               "Scan & fill again, or use Copy my details.")
+            elif res.status == "no_form":
+                res.message = (f"Clicked “{opened}”, but no form appeared: the site may want you to "
+                               "sign in or continue in its own steps. Carry on in the browser window, "
+                               "then press Scan & fill again, or use Copy my details.")
+            else:
+                res.message = f"Clicked “{opened}” to open the form. " + res.message
+            return res
         return no_fill("no_form", "No registration form found on this page. If there's a Register or "
                                   "Get tickets button, click it in the browser window, then press "
                                   "Scan & fill again.")

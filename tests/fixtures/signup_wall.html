@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Test event (sign-up wall)</title></head>
+<body>
+<header><input placeholder="Search events..." name="q"></header>
+<h1>Test Meetup</h1>
+<!-- Like Meetup: Attend opens a sign-in prompt with no password field -->
+<button type="button" onclick="window.__opened = true; document.getElementById('modal').hidden = false">Attend</button>
+<div id="modal" role="dialog" hidden>
+  <h2>Sign up to attend this event</h2>
+  <button type="button" onclick="window.__oauth = true">Continue with Google</button>
+</div>
+</body>
+</html>
