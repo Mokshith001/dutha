@@ -28,9 +28,9 @@ with st.sidebar:
                                "anywhere in London", "online only"], index=2)
     interests = st.multiselect(
         "Interests",
-        ["AI / ML", "LLMs & agents", "Python", "Data science", "Startups", "Web dev",
-         "Cloud / DevOps", "Cybersecurity", "Product", "Design"],
-        default=["AI / ML", "LLMs & agents", "Python"])
+        ["Tech & AI", "Business & startups", "Finance", "Marketing", "Design & creative",
+         "Healthcare", "Law", "Engineering", "Education", "Social impact", "Arts & culture"],
+        default=["Tech & AI"])
     extra = st.text_input("Anything else? (comma separated)", "")
     if extra:
         interests += [x.strip() for x in extra.split(",") if x.strip()]
