@@ -12,7 +12,8 @@ from .models import Event, UserProfile
 from .schedule import describe_windows
 
 DEFAULT_MODEL = os.getenv("DUTHA_MODEL", "claude-haiku-5-5")
-MAX_SEARCHES = int(os.getenv("DUTHA_MAX_SEARCHES", "6"))
+MAX_SEARCHES = int(os.getenv("DUTHA_MAX_SEARCHES", "10"))
+MAX_FETCHES = int(os.getenv("DUTHA_MAX_FETCHES", "10"))
 
 SYSTEM_PROMPT = """You are Dutha, a networking scout for students and early-career people.
 Your job: find REAL, upcoming networking events in ANY field that match the user's
@@ -21,19 +22,35 @@ social impact, and so on), that the user can actually attend, and explain what t
 would gain from each one.
 
 Rules:
-- Use the web_search tool. Look at sources such as Luma (lu.ma), Meetup, Eventbrite,
-  Devpost, university and company event pages, professional bodies and societies,
-  industry associations, and community newsletters relevant to the user's interests.
+- Use web_search to find candidates. Look at sources such as Luma (lu.ma / luma.com),
+  Meetup, Eventbrite, Devpost, university and company event pages, professional bodies
+  and societies, industry associations, and community newsletters relevant to the
+  user's interests. Search for events on the user's free days, not just the month.
+- Use web_fetch to open each candidate's own event page before you include it, and
+  take the date, start/end time, venue, organiser and price from that page.
+- url must be the event's OWN page (the specific Luma / Meetup / Eventbrite / organiser
+  page where you can register). Never use a listing, calendar, search or "all
+  webinars" index page. If a listing links to the event page, follow it and use that.
+  Aggregators (allevents.in, 10times, eventbrite search results and similar) are not
+  the event's own page: follow them to the original. If you cannot find the event's
+  own page, leave the event out.
+- Check the full date, including month and YEAR, on the event page. Only include
+  events whose date falls inside the user's date range. Search snippets and listings
+  often show past or next-year editions of an event: leave those out.
 - Only include the event types the user asked for.
-- Only include events whose date falls inside the user's date range.
 - Prefer events that fit the user's free time windows and budget, but you may include
   a strong event that is slightly outside them; the app will flag it.
 - Never invent events, dates, prices or links. If a price is not stated, set
   ticket_cost_gbp to null and say so in cost_notes.
-- Estimate travel_cost_gbp from the user's city to the venue (e.g. a UK off-peak
-  return train with a railcard); use 0 for online events or events in the same town.
+- For ticket_cost_gbp use the cheapest standard ticket on the event page, including
+  booking fees (look at the ticket section and the page's structured data, e.g.
+  "lowPrice"). Use 0 only when the page says the event is free.
+- travel_cost_gbp is the full ROUND TRIP from the user's city to the venue and back:
+  e.g. a UK off-peak return train with a 16-25 railcard, plus any tube/bus. Never give
+  a single fare. Use 0 for online events or events in the same town.
 - Be specific in what_you_gain: name the kind of people, skills or opportunities.
-- Return between 5 and 10 events.
+- Return up to 10 events, best first. Fewer is fine: do not pad the list with weak
+  matches (fit_score below 50) or events you could not verify.
 
 When you have finished searching, reply with ONLY a JSON array inside <events></events>
 tags. Each item must have these keys:
@@ -89,19 +106,21 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
     client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
     user_location = {"type": "approximate", "city": profile.city, "country": "GB",
                      "timezone": "Europe/London"}
-    tools = [{
-        "type": "web_search_20250305",
-        "name": "web_search",
-        "max_uses": MAX_SEARCHES,
-        "user_location": user_location,
-    }]
+    # Basic (non-dynamic-filtering) tool versions on purpose: with the newer ones Haiku
+    # spent its whole search budget inside code execution and returned nothing.
+    tools = [
+        {"type": "web_search_20250305", "name": "web_search", "max_uses": MAX_SEARCHES,
+         "user_location": user_location},
+        # Lets the agent open each event's own page to confirm its date, venue and price.
+        {"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": MAX_FETCHES},
+    ]
     messages = [{"role": "user", "content": build_user_prompt(profile)}]
 
     text = ""
-    for _ in range(4):  # allow a few continuations if the server pauses a long turn
+    for _ in range(8):  # allow continuations if the server pauses a long turn
         response = client.messages.create(
             model=model or DEFAULT_MODEL,
-            max_tokens=8000,
+            max_tokens=16000,
             system=SYSTEM_PROMPT,
             tools=tools,
             messages=messages,
@@ -109,15 +128,22 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
         if on_progress:
             for block in response.content:
                 if block.type == "server_tool_use":
-                    q = (block.input or {}).get("query", "")
-                    on_progress(f"Searching: {q}")
+                    args = block.input or {}
+                    if block.name == "web_search":
+                        on_progress(f"Searching: {args.get('query', '')}")
+                    elif block.name == "web_fetch":
+                        on_progress(f"Checking: {args.get('url', '')}")
         text += _extract_text(response.content)
         if response.stop_reason == "pause_turn":
             messages.append({"role": "assistant", "content": response.content})
             continue
         break
 
-    return parse_events(text)
+    events = parse_events(text)
+    kept = [e for e in events if e.start and profile.start_date <= e.start.date() <= profile.end_date]
+    if on_progress and len(kept) < len(events):
+        on_progress(f"Dropped {len(events) - len(kept)} event(s) with no date or a date outside your range")
+    return kept
 
 
 def load_sample_events() -> list[Event]:

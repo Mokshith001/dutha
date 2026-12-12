@@ -45,8 +45,10 @@ dutha/sample_events.json  made-up events for demo mode
 ```
 
 ## Cost
-Each search costs about $0.01 plus tokens; one run uses up to 6 searches
-(set `DUTHA_MAX_SEARCHES`). Default model is `claude-haiku-5-5`.
+Each search costs about $0.01 plus tokens; one run uses up to 10 searches
+(`DUTHA_MAX_SEARCHES`) and opens up to 10 event pages to check them
+(`DUTHA_MAX_FETCHES`). A typical run is about $0.10-0.15 with the default model,
+`claude-haiku-5-5`, and takes 1-2 minutes.
 
 ## Ideas for the rest of the week
 - Upload your calendar (.ics) so free time is filled in automatically
