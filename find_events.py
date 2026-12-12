@@ -96,8 +96,18 @@ def leg_label(leg) -> str:
     return f"{icon} {escape(text)}"
 
 
-def leg_price(amount: float | None) -> str:
-    return "?" if amount is None else "Free" if amount == 0 else f"£{amount:.2f}"
+def money(amount: float) -> str:
+    """£11, £3.50 (whole pounds without pence)."""
+    return f"£{amount:.0f}" if abs(amount - round(amount)) < 0.005 else f"£{amount:.2f}"
+
+
+def money_range(lo: float | None, hi: float | None, unknown: str = "Unknown") -> str:
+    """'£11–£18', or one amount when both ends match; 'Free' for 0."""
+    if lo is None or hi is None:
+        return unknown
+    if abs(hi - lo) < 0.005:
+        return "Free" if hi == 0 else money(hi)
+    return f"{money(lo)}–{money(hi)}"
 
 
 # ---------- Sidebar: who you are ----------
@@ -339,8 +349,10 @@ if events:
                 badges.append("<span>Fits your free time</span>")
             elif e.fits_schedule is False:
                 badges.append('<span class="warning">Clashes with your schedule</span>')
-            if e.within_budget is False:  # known costs alone are over budget
+            if e.within_budget is False:  # even the low end is over budget
                 badges.append('<span class="danger">Over budget</span>')
+            elif e.may_be_over_budget:  # low end fits, high end doesn't
+                badges.append('<span class="warning">May be over budget</span>')
             elif incomplete:
                 badges.append('<span class="warning">Cost incomplete</span>')
             elif e.within_budget is True:
@@ -361,21 +373,24 @@ if events:
                 if e.who_you_will_meet:
                     st.markdown(f"**Who you'll meet:** {e.who_you_will_meet}")
             with b:
-                known = (e.ticket_cost_gbp or 0.0) + (e.travel_cost_gbp or 0.0)
-                if e.ticket_cost_gbp is None and e.travel_cost_gbp is None:
+                travel_range = money_range(e.travel_cost_min, e.travel_cost_max)
+                if e.ticket_cost_gbp is None and e.travel_cost_min is None:
                     total = "Unknown"
-                elif incomplete:
-                    total = f"{price(known)} + ?" if known else "Unknown"
+                elif e.ticket_cost_gbp is None:
+                    total = f"{travel_range} + ticket" if e.travel_cost_max else "Unknown"
+                elif e.travel_cost_min is None:
+                    total = f"{price(e.ticket_cost_gbp)} + travel"
                 else:
-                    total = price(known)
+                    total = money_range(e.total_min, e.total_max)
                 if e.travel_legs:
                     legs = "".join(
-                        f'<div class="leg">{leg_label(leg)} <span>{leg_price(leg.cost_gbp)}</span></div>'
+                        f'<div class="leg">{leg_label(leg)} '
+                        f'<span>{money_range(leg.cost_min, leg.cost_max, unknown="?")}</span></div>'
                         for leg in e.travel_legs)
                     travel = (f'<div class="label">Travel, return (estimated)</div>{legs}'
-                              f'<div class="sub">Travel total <b>{price(e.travel_cost_gbp)}</b></div>')
+                              f'<div class="sub">Travel total <b>{travel_range}</b></div>')
                 else:
-                    travel = f'<div>Travel (estimated) <b>{price(e.travel_cost_gbp)}</b></div>'
+                    travel = f'<div>Travel (estimated) <b>{travel_range}</b></div>'
                 st.html(f"""
                     <div class="dutha-cost">
                         {travel}

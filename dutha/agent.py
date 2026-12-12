@@ -48,21 +48,28 @@ Rules:
 - Travel: for each in-person or hybrid event, plan the realistic public transport route
   from the user's journey start (given in the request) to the venue, and return it as
   travel_legs, in order, going there: a list of {"mode": "bus" | "train" | "tube" |
-  "tram" | "coach" | "walk", "from": "...", "to": "...", "cost_gbp": number}.
+  "tram" | "coach" | "walk", "from": "...", "to": "...", "cost_min": number,
+  "cost_max": number}.
   The FIRST leg must start at the journey start itself (its "from" is the journey
   start), never at a railway station: the user does not live at the station.
     * If the nearest useful station is more than about a 15-minute walk away (roughly
       1 km or more), the first leg is a local bus to that station.
-    * Otherwise the first leg is a walk to the station, with cost_gbp 0.
+    * Otherwise the first leg is a walk to the station, with cost_min and cost_max 0.
   Then the train into the city, then the tube, tram or a bus to the venue if needed.
-  Name real stops and stations (e.g. "Hatfield station", "King's Cross"). cost_gbp is
-  your ESTIMATE of that leg's RETURN fare (there and back), using typical UK fares,
-  off-peak where the event time allows. Only if the user's status is Student, assume a
-  16-25 Railcard (1/3 off rail fares) and say so in cost_notes; otherwise use standard
-  adult fares, no railcard. Leave out short walks after the first leg. An estimate is
-  expected; you do not need to look fares up. travel_cost_gbp must equal the sum of
-  the legs' cost_gbp. Online events: travel_legs [] and travel_cost_gbp 0. Venue
-  within walking distance of the journey start: travel_legs [] and travel_cost_gbp 0.
+  Name real stops and stations (e.g. "Hatfield station", "King's Cross").
+  cost_min and cost_max are your ESTIMATED range for that leg's RETURN fare (there and
+  back), using typical UK fares:
+    * cost_min: the cheapest realistic fare for this trip (off-peak or day return, and
+      a 16-25 Railcard, 1/3 off rail fares, ONLY if the user's status is Student).
+    * cost_max: the standard fare if the cheap one doesn't apply (anytime/peak return,
+      no railcard).
+    * Guides: London buses about £3.50-£3.70 return; buses in England outside London
+      up to £3 per single (up to £6 return); tube and rail by zone and time of day.
+  Say in cost_notes which fares the range covers (and the railcard, if assumed). Leave
+  out short walks after the first leg. An estimate is expected; you do not need to look
+  fares up. travel_cost_gbp: the midpoint of the totals (the app recomputes it from the
+  legs). Online events: travel_legs [] and travel_cost_gbp 0. Venue within walking
+  distance of the journey start: travel_legs [] and travel_cost_gbp 0.
 - Be specific in what_you_gain: name the kind of people, skills or opportunities.
 - Return up to 10 events, best first. Fewer is fine: do not pad the list with weak
   matches (fit_score below 50) or events you could not verify.
