@@ -1,11 +1,9 @@
 """Small helpers shared by the Streamlit pages in pages/."""
 from __future__ import annotations
 
-import os
-
 import streamlit as st
-from dotenv import load_dotenv
 
+from . import config
 from .models import Event
 from .profile import RegistrationProfile, load_profile
 
@@ -20,17 +18,19 @@ def events_or_stop() -> list[Event]:
 
 
 def profile() -> RegistrationProfile:
-    """The saved profile (profile.json), preferring the copy edited this session."""
-    return st.session_state.get("reg_profile") or load_profile()
+    """This session's profile; locally falls back to profile.json (never when hosted)."""
+    saved = st.session_state.get("reg_profile")
+    if saved is not None:
+        return saved
+    return RegistrationProfile() if config.is_hosted() else load_profile()
 
 
 def api_key_or_stop() -> str:
-    """The API key from .env, or a clear error and stop."""
-    load_dotenv()
-    key = os.getenv("ANTHROPIC_API_KEY", "")
+    """The API key from .env or st.secrets, or a clear error and stop."""
+    key = config.api_key()
     if not key:
-        st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file in the "
-                 "project folder, then restart Dutha.")
+        st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file "
+                 "(or the app's Secrets on Streamlit Community Cloud), then restart Dutha.")
         st.stop()
     return key
 

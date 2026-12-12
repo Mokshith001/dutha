@@ -1,7 +1,6 @@
 """Dutha - an AI event finder for networking. Run with: streamlit run app.py"""
 from __future__ import annotations
 
-import os
 from datetime import date, time, timedelta
 from html import escape
 
@@ -9,6 +8,7 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
+from dutha import config, limits
 from dutha.agent import explain_error, find_events
 from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
@@ -105,9 +105,13 @@ with st.sidebar:
 
     st.divider()
     st.header("My profile")
-    st.caption("Used to fill in event registration forms. Saved only on this computer (profile.json).")
+    # Hosted, profile.json would be shared by every visitor: keep it in this session only.
+    hosted = config.is_hosted()
+    st.caption("Used for Prep me, Follow up and registration forms. Kept only for this visit, "
+               "never saved on the server." if hosted else
+               "Used to fill in event registration forms. Saved only on this computer (profile.json).")
     if "reg_profile" not in st.session_state:
-        st.session_state["reg_profile"] = load_profile()
+        st.session_state["reg_profile"] = RegistrationProfile() if hosted else load_profile()
     saved = st.session_state["reg_profile"]
     with st.form("profile_form", border=False):
         full_name = st.text_input("Full name", saved.full_name)
@@ -124,11 +128,12 @@ with st.sidebar:
                 full_name=full_name.strip(), email=email.strip(), phone=phone.strip(),
                 university=university.strip(), course=course.strip(), year=year.strip(),
                 linkedin_url=linkedin_url.strip(), github_url=github_url.strip(), bio=bio.strip())
-            save_profile(st.session_state["reg_profile"])
-            st.success("Profile saved.")
+            if not hosted:
+                save_profile(st.session_state["reg_profile"])
+            st.success("Profile saved for this visit." if hosted else "Profile saved.")
     reg_profile = st.session_state["reg_profile"]
 
-api_key = os.getenv("ANTHROPIC_API_KEY", "")  # from .env only
+api_key = config.api_key()  # .env locally, st.secrets on Streamlit Community Cloud
 
 # ---------- Main: when you're free ----------
 st.subheader("When are you free?")
@@ -164,21 +169,33 @@ profile = UserProfile(
 )
 
 # ---------- Run the agent ----------
+left = limits.session_searches_left(st.session_state)
 if not api_key:
-    st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file in the "
-             "project folder, then restart Dutha.")
-if st.button("Find my events", type="primary", width="stretch", disabled=not api_key):
+    st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file "
+             "(or the app's Secrets on Streamlit Community Cloud), then restart Dutha.")
+elif left == 0:
+    st.warning(f"You've used all {config.SEARCHES_PER_SESSION} searches for this visit. "
+               "Your results are still here, and Prep me, Follow up and My plan still work.")
+else:
+    st.caption(f"{left} of {config.SEARCHES_PER_SESSION} searches left for this visit.")
+if st.button("Find my events", type="primary", width="stretch", disabled=not api_key or left == 0):
     st.session_state.pop("search_error", None)
-    with st.status("Dutha is searching the web... (usually 1-2 minutes)", expanded=True) as status:
-        try:
-            found = find_events(profile, api_key=api_key, on_progress=status.write)
-            st.session_state["events"] = annotate(found, profile)
-            status.update(label=f"Found {len(found)} event(s)", state="complete", expanded=False)
-        except Exception as exc:  # never fall back to fake events: say what went wrong
-            st.session_state["events"] = []
-            st.session_state["search_error"] = explain_error(exc)
-            status.update(label="Search failed", state="error", expanded=False)
-    st.session_state["searched"] = True
+    if not limits.use_daily_search():
+        st.session_state["search_error"] = ("Dutha has reached today's search limit for everyone "
+                                            "using this site. Please try again tomorrow.")
+    else:
+        limits.use_session_search(st.session_state)
+        with st.status("Dutha is searching the web... (usually 1-2 minutes)", expanded=True) as status:
+            try:
+                found = find_events(profile, api_key=api_key, on_progress=status.write)
+                st.session_state["events"] = annotate(found, profile)
+                status.update(label=f"Found {len(found)} event(s)", state="complete", expanded=False)
+            except Exception as exc:  # never fall back to fake events: say what went wrong
+                st.session_state["events"] = []
+                st.session_state["search_error"] = explain_error(exc)
+                status.update(label="Search failed", state="error", expanded=False)
+        st.session_state["searched"] = True
+    st.rerun()  # redraw the "searches left" line and button state
 
 events = st.session_state.get("events", [])
 if st.session_state.get("search_error"):

@@ -22,6 +22,7 @@ from typing import Optional
 import anthropic
 from pydantic import BaseModel
 
+from . import config
 from .agent import DEFAULT_MODEL
 from .models import Event
 from .profile import RegistrationProfile
@@ -168,7 +169,7 @@ Return a plan: for each field either a value in `fills` or a reason in `skipped`
 
 @dataclass
 class AutofillResult:
-    status: str  # filled | no_form | login | blocked | error
+    status: str  # filled | no_form | login | blocked | no_browser | error
     message: str
     url: str = ""
     filled: list[dict] = field(default_factory=list)   # {"field", "value"}
@@ -313,6 +314,32 @@ def _apply(frame, f: dict, value: str) -> None:
         sel(f["id"]).fill(value, timeout=5000)
 
 
+def copy_details(profile: RegistrationProfile, event: Event, api_key: str = "",
+                 model: Optional[str] = None) -> str:
+    """Profile details plus, with an API key, short answers to common registration questions."""
+    answers = []
+    if api_key:
+        try:
+            plan = map_with_claude(GENERIC_QUESTIONS, profile, event, api_key, model)
+            by_id = {q["id"]: q["label"] for q in GENERIC_QUESTIONS}
+            answers = [(by_id[f.id], f.value) for f in plan.fills if f.id in by_id]
+        except Exception:
+            pass  # the profile details alone are still useful
+    return build_copy_text(profile, answers)
+
+
+def browser_problem(headless: bool) -> Optional[str]:
+    """Why a visible browser can't be used here, or None if it can."""
+    if not headless and config.is_hosted():
+        return ("Auto-fill opens a browser on the computer running Dutha, so it only works when "
+                "you run Dutha on your own computer. Here, copy your details into the form instead.")
+    try:
+        import playwright.sync_api  # noqa: F401
+    except ImportError:
+        return "Auto-fill needs Playwright, which isn't installed here. Copy your details into the form instead."
+    return None
+
+
 def _login_prompt(page) -> bool:
     try:
         return bool(LOGIN_TEXT.search(page.evaluate("() => document.body.innerText")))
@@ -349,16 +376,8 @@ def scan_and_fill(page, profile: RegistrationProfile, event: Event,
     fields, frames, has_password, has_captcha = _collect(page)
 
     def no_fill(status: str, message: str) -> AutofillResult:
-        answers = []
-        if api_key:
-            try:
-                plan = map_with_claude(GENERIC_QUESTIONS, profile, event, api_key, model)
-                by_id = {q["id"]: q["label"] for q in GENERIC_QUESTIONS}
-                answers = [(by_id[f.id], f.value) for f in plan.fills if f.id in by_id]
-            except Exception:
-                pass
         return AutofillResult(status=status, message=message, url=url, captcha=has_captcha,
-                              copy_text=build_copy_text(profile, answers))
+                              copy_text=copy_details(profile, event, api_key, model))
 
     if BLOCK_TITLE.search(title):
         return no_fill("blocked", "The site is showing a bot check. Complete it in the browser window, "
@@ -479,9 +498,9 @@ class AutofillSession:
         self._commands.put("close")
 
     def _run(self) -> None:
-        from playwright.sync_api import sync_playwright  # imported here: optional dependency
-
         try:
+            from playwright.sync_api import sync_playwright  # inside try: a failure must still report
+
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=self.headless)
                 context = browser.new_context(no_viewport=not self.headless)
@@ -513,9 +532,13 @@ class AutofillSession:
                         time.sleep(0.4)
                 if browser.is_connected():
                     browser.close()
-        except Exception as exc:
-            self._results.put(AutofillResult(status="error", url=self.url,
-                                             message=f"Could not open the browser: {exc}"))
+        except Exception as exc:  # e.g. Chromium not installed: fall back to the copy box
+            first_line = str(exc).strip().splitlines()[0][:160] if str(exc).strip() else type(exc).__name__
+            self._results.put(AutofillResult(
+                status="no_browser", url=self.url,
+                message=f"Couldn't open a browser for auto-fill ({first_line}). "
+                        "Copy your details into the form instead.",
+                copy_text=copy_details(self.profile, self.event, self.api_key, self.model)))
 
 
 _sessions: dict[str, AutofillSession] = {}
@@ -530,6 +553,10 @@ def attend(event: Event, profile: RegistrationProfile, api_key: str = "",
     if not event.url:
         return AutofillResult(status="error", message="This event has no link.",
                               copy_text=build_copy_text(profile, []))
+    problem = browser_problem(headless)
+    if problem:
+        return AutofillResult(status="no_browser", message=problem, url=event.url,
+                              copy_text=copy_details(profile, event, api_key, model))
     with _lock:
         session = _sessions.get(event.url)
         reuse = session is not None and session.alive

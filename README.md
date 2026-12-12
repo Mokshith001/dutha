@@ -35,6 +35,15 @@ streamlit run app.py
 Dutha is live-only: every search is a real web search with the key in `.env`.
 If the key is missing or a search fails, it shows a clear error, never made-up events.
 
+## Deploy on Streamlit Community Cloud
+Add `ANTHROPIC_API_KEY = "..."` in the app's **Secrets**. On the hosted app:
+- "I want to attend" shows a **Copy my details** box instead of opening a browser
+  (a browser would open on the server, not on the visitor's screen)
+- profiles are kept only for the visit, never written to the server
+- each visit gets `DUTHA_SEARCHES_PER_SESSION` searches (default 3), and the whole
+  site `DUTHA_SEARCHES_PER_DAY` (default 30; resets if the app restarts).
+  Also set a monthly spend limit in the Anthropic Console.
+
 ## Project layout
 ```
 app.py                 Streamlit UI
