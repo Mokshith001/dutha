@@ -32,7 +32,8 @@ playwright install chromium   # browser used for auto-fill
 cp .env.example .env        # then paste your Anthropic API key
 streamlit run app.py
 ```
-No key yet? Turn on **Demo mode** in the sidebar to see the app with sample events.
+Dutha is live-only: every search is a real web search with the key in `.env`.
+If the key is missing or a search fails, it shows a clear error, never made-up events.
 
 ## Project layout
 ```
@@ -44,8 +45,7 @@ dutha/autofill.py      registration form auto-fill (Playwright + Claude)
 dutha/profile.py       your registration details (profile.json)
 tests/test_autofill.py offline auto-fill checks: python tests/test_autofill.py
 dutha/models.py        data models
-dutha/demo_cache.json  real, checked events for demo mode (used while upcoming)
-dutha/sample_events.json  made-up events, used when the cache has expired
+dutha/demo_cache.json  backup of real, checked search results (not used by the app)
 ```
 
 ## Cost

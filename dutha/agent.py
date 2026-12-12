@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime
-from pathlib import Path
 
 import anthropic
 
@@ -118,24 +116,36 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
         {"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": MAX_FETCHES},
     ]
     messages = [{"role": "user", "content": build_user_prompt(profile)}]
+    say = on_progress or (lambda _msg: None)
+    say(f"Looking for events near {profile.city}, "
+        f"{profile.start_date:%d %b} to {profile.end_date:%d %b}...")
 
     text = ""
     for _ in range(8):  # allow continuations if the server pauses a long turn
-        response = client.messages.create(
+        # Streamed so each search shows up the moment Claude makes it, not at the end.
+        with client.messages.stream(
             model=model or DEFAULT_MODEL,
             max_tokens=16000,
             system=SYSTEM_PROMPT,
             tools=tools,
             messages=messages,
-        )
-        if on_progress:
-            for block in response.content:
+        ) as stream:
+            writing = False
+            for event in stream:
+                # As soon as Claude starts the final list, say so (it takes a while to write).
+                if event.type == "text" and not writing and "<events>" in event.snapshot:
+                    writing = True
+                    say("Found the events. Writing up what each one offers you...")
+                if event.type != "content_block_stop":
+                    continue
+                block = event.content_block
                 if block.type == "server_tool_use":
-                    args = block.input or {}
+                    args = block.input if isinstance(block.input, dict) else {}
                     if block.name == "web_search":
-                        on_progress(f"Searching: {args.get('query', '')}")
+                        say(f"Searching: {args.get('query', '')}")
                     elif block.name == "web_fetch":
-                        on_progress(f"Checking: {args.get('url', '')}")
+                        say(f"Checking event page: {args.get('url', '')}")
+            response = stream.get_final_message()
         text += _extract_text(response.content)
         if response.stop_reason == "pause_turn":
             messages.append({"role": "assistant", "content": response.content})
@@ -144,28 +154,24 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
 
     events = parse_events(text)
     kept = [e for e in events if e.start and profile.start_date <= e.start.date() <= profile.end_date]
-    if on_progress and len(kept) < len(events):
-        on_progress(f"Dropped {len(events) - len(kept)} event(s) with no date or a date outside your range")
+    if len(kept) < len(events):
+        say(f"Dropped {len(events) - len(kept)} event(s) with no date or a date outside your range")
     return kept
 
 
-def demo_uses_real_events() -> bool:
-    """True when demo mode will show cached real events rather than made-up samples."""
-    return any(not e.name.startswith("[Sample]") for e in load_sample_events())
-
-
-def load_sample_events() -> list[Event]:
-    """Events for demo mode: real, checked results from demo_cache.json when it exists
-    and still has upcoming events, otherwise the made-up sample_events.json."""
-    cache = Path(__file__).with_name("demo_cache.json")
-    if cache.exists():
-        try:
-            events = [Event.model_validate(e) for e in json.loads(cache.read_text(encoding="utf-8"))]
-            now = datetime.now()
-            upcoming = [e for e in events if e.start and (e.end or e.start) >= now]
-            if upcoming:
-                return upcoming
-        except (ValueError, OSError):
-            pass  # broken cache: fall back to the samples
-    path = Path(__file__).with_name("sample_events.json")
-    return [Event.model_validate(e) for e in json.loads(path.read_text(encoding="utf-8"))]
+def explain_error(exc: Exception) -> str:
+    """A clear, user-facing message for a failed search or Claude call."""
+    msg = str(getattr(exc, "message", "") or exc)
+    if isinstance(exc, anthropic.APIConnectionError):
+        return "Couldn't reach Claude. Check your internet connection and try again."
+    if isinstance(exc, anthropic.AuthenticationError):
+        return "The Anthropic API key in .env was rejected. Check ANTHROPIC_API_KEY in .env."
+    if "credit balance" in msg.lower() or "billing" in msg.lower():
+        return "Your Anthropic account is out of credit. Add credit in the Anthropic Console and try again."
+    if isinstance(exc, anthropic.RateLimitError):
+        return "Too many requests right now. Wait a minute and try again."
+    if isinstance(exc, anthropic.APIStatusError) and exc.status_code >= 500:
+        return "Claude is having trouble right now. Try again in a minute."
+    if isinstance(exc, ValueError):
+        return "The search didn't return a usable list of events. Try again."
+    return f"The search failed: {msg}"

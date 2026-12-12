@@ -224,7 +224,7 @@ _RULES = [  # (pattern on label/name/placeholder/autocomplete, profile attribute
 
 
 def map_with_rules(fields: list[dict], profile: RegistrationProfile) -> FillPlan:
-    """Simple keyword matching, used in demo mode or if the Claude call fails."""
+    """Simple keyword matching, used only if the Claude call fails (and in offline tests)."""
     fills, skipped = [], []
     for f in fields:
         text = " ".join(str(f.get(k, "")) for k in ("label", "name", "placeholder", "autocomplete")).lower()

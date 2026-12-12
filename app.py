@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from dutha.agent import demo_uses_real_events, find_events, load_sample_events
+from dutha.agent import explain_error, find_events
 from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
 from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
@@ -128,9 +128,7 @@ with st.sidebar:
             st.success("Profile saved.")
     reg_profile = st.session_state["reg_profile"]
 
-    st.divider()
-    api_key = st.text_input("Anthropic API key", value=os.getenv("ANTHROPIC_API_KEY", ""), type="password")
-    demo = st.toggle("Demo mode (sample events, no API calls)", value=not bool(api_key))
+api_key = os.getenv("ANTHROPIC_API_KEY", "")  # from .env only
 
 # ---------- Main: when you're free ----------
 st.subheader("When are you free?")
@@ -166,24 +164,28 @@ profile = UserProfile(
 )
 
 # ---------- Run the agent ----------
-if demo:
-    st.caption("Demo mode · Real events found earlier, cached for the demo. No API calls."
-               if demo_uses_real_events() else "Demo mode · Made-up sample events. No API calls.")
-if st.button("Find my events", type="primary", width="stretch"):
-    if demo:
-        events = load_sample_events()
-    else:
-        with st.status("Dutha is searching the web...", expanded=True) as status:
-            try:
-                events = find_events(profile, api_key=api_key, on_progress=status.write)
-                status.update(label=f"Found {len(events)} events", state="complete")
-            except Exception as exc:  # show the error instead of crashing the app
-                status.update(label="Something went wrong", state="error")
-                st.error(str(exc))
-                events = []
-    st.session_state["events"] = annotate(events, profile)
+if not api_key:
+    st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file in the "
+             "project folder, then restart Dutha.")
+if st.button("Find my events", type="primary", width="stretch", disabled=not api_key):
+    st.session_state.pop("search_error", None)
+    with st.status("Dutha is searching the web... (usually 1-2 minutes)", expanded=True) as status:
+        try:
+            found = find_events(profile, api_key=api_key, on_progress=status.write)
+            st.session_state["events"] = annotate(found, profile)
+            status.update(label=f"Found {len(found)} event(s)", state="complete", expanded=False)
+        except Exception as exc:  # never fall back to fake events: say what went wrong
+            st.session_state["events"] = []
+            st.session_state["search_error"] = explain_error(exc)
+            status.update(label="Search failed", state="error", expanded=False)
+    st.session_state["searched"] = True
 
 events = st.session_state.get("events", [])
+if st.session_state.get("search_error"):
+    st.error(st.session_state["search_error"])
+elif st.session_state.get("searched") and not events:
+    st.info("No events found that match. Try a wider date range, travelling further, "
+            "or more event types.")
 
 # ---------- Results ----------
 def show_autofill(res: AutofillResult, i: int) -> None:
@@ -283,7 +285,7 @@ if events:
                 else:
                     with st.spinner("Opening the registration page and filling it in..."):
                         st.session_state[f"autofill_{i}"] = attend(
-                            e, reg_profile, api_key="" if demo else api_key)
+                            e, reg_profile, api_key=api_key)
                     st.rerun()  # redraw so the button switches to "Scan & fill again"
             if r.checkbox("Add to my plan", key=f"pick_{i}"):
                 chosen.append(e)

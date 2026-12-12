@@ -24,15 +24,15 @@ def profile() -> RegistrationProfile:
     return st.session_state.get("reg_profile") or load_profile()
 
 
-def api_key_toggle() -> str:
-    """Returns the API key to use, or "" for demo mode (templates, no API calls)."""
+def api_key_or_stop() -> str:
+    """The API key from .env, or a clear error and stop."""
     load_dotenv()
     key = os.getenv("ANTHROPIC_API_KEY", "")
-    use = st.toggle("Use Claude", value=bool(key), disabled=not key,
-                    help="Off, or with no API key in .env, Dutha uses a simple template instead.")
-    if not use:
-        st.caption("Demo mode: using a template, no API calls.")
-    return key if use else ""
+    if not key:
+        st.error("No Anthropic API key found. Add `ANTHROPIC_API_KEY=...` to the `.env` file in the "
+                 "project folder, then restart Dutha.")
+        st.stop()
+    return key
 
 
 def event_label(e: Event) -> str:
