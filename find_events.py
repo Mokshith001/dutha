@@ -55,6 +55,9 @@ st.html("""
 .dutha-track div {height:100%; border-radius:inherit}
 .dutha-cost {padding:16px 18px; background:#f5f6f7; border-radius:14px; font-size:15px}
 .dutha-cost div + div {margin-top:8px}
+.dutha-cost .leg {font-size:14px; padding-left:4px}
+.dutha-cost .label {font-size:13px; font-weight:600; opacity:.75}
+.dutha-cost .sub {font-weight:600}
 .dutha-cost div:last-child {border-top:1px solid #d6d9db; padding-top:10px;
     font-size:18px; font-weight:700}
 @media (max-width:760px) {.dutha-steps {grid-template-columns:1fr}}
@@ -80,6 +83,22 @@ def price(amount: float | None) -> str:
     if amount is None:
         return "Unknown"
     return "Free" if amount == 0 else f"£{amount:.2f}"
+
+LEG_ICONS = {"bus": "🚌", "coach": "🚍", "train": "🚆", "rail": "🚆", "tube": "🚇",
+             "underground": "🚇", "overground": "🚆", "dlr": "🚈", "tram": "🚊",
+             "walk": "🚶", "ferry": "⛴️", "taxi": "🚕"}
+
+
+def leg_label(leg) -> str:
+    mode = (leg.mode or "").strip()
+    icon = next((v for k, v in LEG_ICONS.items() if k in mode.lower()), "🚏")
+    text = f"{mode.capitalize() or 'Travel'} to {leg.to}" if leg.to else (mode.capitalize() or "Travel")
+    return f"{icon} {escape(text)}"
+
+
+def leg_price(amount: float | None) -> str:
+    return "?" if amount is None else f"£{amount:.2f}"
+
 
 # ---------- Sidebar: who you are ----------
 with st.sidebar:
@@ -315,10 +334,18 @@ if events:
                     total = f"{price(known)} + ?" if known else "Unknown"
                 else:
                     total = price(known)
+                if e.travel_legs:
+                    legs = "".join(
+                        f'<div class="leg">{leg_label(leg)} <span>{leg_price(leg.cost_gbp)}</span></div>'
+                        for leg in e.travel_legs)
+                    travel = (f'<div class="label">Travel, return (estimated)</div>{legs}'
+                              f'<div class="sub">Travel total <b>{price(e.travel_cost_gbp)}</b></div>')
+                else:
+                    travel = f'<div>Travel (estimated) <b>{price(e.travel_cost_gbp)}</b></div>'
                 st.html(f"""
                     <div class="dutha-cost">
+                        {travel}
                         <div>Ticket <b>{price(e.ticket_cost_gbp)}</b></div>
-                        <div>Travel (est.) <b>{price(e.travel_cost_gbp)}</b></div>
                         <div>Total <span>{escape(total)}</span></div>
                     </div>
                 """)

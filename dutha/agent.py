@@ -44,11 +44,21 @@ Rules:
 - For ticket_cost_gbp use the cheapest standard ticket on the event page, including
   booking fees (look at the ticket section and the page's structured data, e.g.
   "lowPrice"). Use 0 only when the page says the event is free.
-- travel_cost_gbp is your ESTIMATE of the full ROUND TRIP from the user's city to the
-  venue and back: e.g. a UK off-peak return train with a 16-25 railcard, plus any
-  tube/bus. Always give a number for in-person events (an estimate is expected; you
-  do not need to look fares up). Never give a single fare. Use 0 for online events
-  or events in the same town.
+- Travel: for each in-person or hybrid event, plan the realistic public transport route
+  from the user's postcode area (use the latitude/longitude given) to the venue, e.g.
+  a local bus to the nearest railway station, then the train into the city, then the
+  tube or a bus to the venue if needed. Start from the centre of the user's postcode
+  area, not from the station: if the nearest station is more than about a 15-minute
+  walk from there, the first leg is a local bus to it. Return it as travel_legs, in order, going
+  there: a list of {"mode": "bus" | "train" | "tube" | "tram" | "coach" | "walk",
+  "from": "...", "to": "...", "cost_gbp": number}. Name real stops and stations
+  (e.g. "Hatfield station", "King's Cross"). cost_gbp is your ESTIMATE of that leg's
+  RETURN fare (there and back), using typical UK fares, off-peak where the event time
+  allows. If the user is a student (see About me), assume a 16-25 Railcard (1/3 off
+  rail fares) and say so in cost_notes. Leave out short walks. An estimate is
+  expected; you do not need to look fares up. travel_cost_gbp must equal the sum of
+  the legs' cost_gbp. Online events: travel_legs [] and travel_cost_gbp 0. Within
+  walking distance: travel_legs [] and travel_cost_gbp 0.
 - Be specific in what_you_gain: name the kind of people, skills or opportunities.
 - Return up to 10 events, best first. Fewer is fine: do not pad the list with weak
   matches (fit_score below 50) or events you could not verify.
@@ -58,7 +68,7 @@ tags. Each item must have these keys:
 name, organiser, start (ISO 8601 local time, e.g. 2026-12-16T18:30:00), end,
 location, event_type (one of the user's event types, e.g. "Workshops"),
 format ("in-person" | "online" | "hybrid"), url, ticket_cost_gbp,
-travel_cost_gbp, cost_notes, what_you_gain (list of 2-4 short strings),
+travel_cost_gbp, travel_legs, cost_notes, what_you_gain (list of 2-4 short strings),
 who_you_will_meet, fit_score (0-100), why_it_fits, networking_tip (one sentence
 the user can act on at this event).
 """

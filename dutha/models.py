@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 EVENT_TYPES = ["Workshops", "Meetups", "Talks & panels", "Career fairs", "Hackathons",
@@ -37,6 +37,16 @@ class UserProfile(BaseModel):
     about_me: str = ""
 
 
+class TravelLeg(BaseModel):
+    """One part of the public transport route, costed for the RETURN journey."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    mode: str = ""  # bus, train, tube, tram, coach, walk...
+    from_: str = Field(default="", alias="from")
+    to: str = ""
+    cost_gbp: Optional[float] = None
+
+
 class Event(BaseModel):
     name: str
     organiser: Optional[str] = None
@@ -47,7 +57,8 @@ class Event(BaseModel):
     format: Optional[str] = None  # in-person / online / hybrid
     url: Optional[str] = None
     ticket_cost_gbp: Optional[float] = None
-    travel_cost_gbp: Optional[float] = None
+    travel_cost_gbp: Optional[float] = None  # return trip; the sum of travel_legs if all are costed
+    travel_legs: list[TravelLeg] = Field(default_factory=list)
     cost_notes: Optional[str] = None
     what_you_gain: list[str] = Field(default_factory=list)
     who_you_will_meet: Optional[str] = None
@@ -58,6 +69,12 @@ class Event(BaseModel):
     # Filled in locally after the agent returns
     fits_schedule: Optional[bool] = None
     within_budget: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def _travel_from_legs(self) -> "Event":
+        if self.travel_legs and all(leg.cost_gbp is not None for leg in self.travel_legs):
+            self.travel_cost_gbp = round(sum(leg.cost_gbp for leg in self.travel_legs), 2)
+        return self
 
     @property
     def total_cost_gbp(self) -> Optional[float]:
