@@ -1,0 +1,54 @@
+"""Data models for Dutha."""
+from __future__ import annotations
+
+from datetime import date, datetime, time
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class TimeWindow(BaseModel):
+    """A weekly free-time window, e.g. Saturday 10:00-18:00."""
+    weekday: int  # 0 = Monday ... 6 = Sunday
+    start: time
+    end: time
+
+
+class UserProfile(BaseModel):
+    city: str
+    max_travel: str = "within 1 hour by train"
+    start_date: date
+    end_date: date
+    free_windows: list[TimeWindow] = Field(default_factory=list)
+    interests: list[str] = Field(default_factory=list)
+    goals: list[str] = Field(default_factory=list)
+    max_budget_gbp: float = 0.0
+    about_me: str = ""
+
+
+class Event(BaseModel):
+    name: str
+    organiser: Optional[str] = None
+    start: Optional[datetime] = None
+    end: Optional[datetime] = None
+    location: Optional[str] = None
+    format: Optional[str] = None  # in-person / online / hybrid
+    url: Optional[str] = None
+    ticket_cost_gbp: Optional[float] = None
+    travel_cost_gbp: Optional[float] = None
+    cost_notes: Optional[str] = None
+    what_you_gain: list[str] = Field(default_factory=list)
+    who_you_will_meet: Optional[str] = None
+    fit_score: int = 0  # 0-100
+    why_it_fits: Optional[str] = None
+    networking_tip: Optional[str] = None
+
+    # Filled in locally after the agent returns
+    fits_schedule: Optional[bool] = None
+    within_budget: Optional[bool] = None
+
+    @property
+    def total_cost_gbp(self) -> Optional[float]:
+        if self.ticket_cost_gbp is None and self.travel_cost_gbp is None:
+            return None
+        return (self.ticket_cost_gbp or 0.0) + (self.travel_cost_gbp or 0.0)
