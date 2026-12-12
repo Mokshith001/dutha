@@ -20,8 +20,8 @@ class TimeWindow(BaseModel):
 
 class UserProfile(BaseModel):
     city: str  # what the user sees, e.g. "Hatfield, Hertfordshire" or a typed town
-    # From the postcode lookup (dutha/location.py), when there was one
-    postcode_area: Optional[str] = None
+    # From the postcode lookup (dutha/location.py), when there was one. Never the
+    # postcode itself: only the area name and lat/long are sent to Claude.
     town: Optional[str] = None
     district: Optional[str] = None
     latitude: Optional[float] = None

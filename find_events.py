@@ -103,27 +103,34 @@ def leg_price(amount: float | None) -> str:
 # ---------- Sidebar: who you are ----------
 with st.sidebar:
     st.header("About you")
-    postcode = st.text_input("Your postcode area", placeholder="e.g. AL10 or SW1A").strip()
+    postcode = st.text_input("Your postcode", placeholder="e.g. AL10 9AB or AL10").strip()
+    st.caption("Your postcode is only used for this visit.")
     place = None
     city = ""
     if postcode:
-        found_place = location.lookup(postcode)
+        # Remember this visitor's lookup in their session only (never in a shared cache),
+        # so reruns don't call postcodes.io again.
+        key = postcode.upper().replace(" ", "")
+        found_place = st.session_state.get("postcode_lookup", (None, None))[1] \
+            if st.session_state.get("postcode_lookup", (None,))[0] == key else None
+        if found_place is None:
+            found_place = location.lookup(postcode)
+            if not found_place.retry:
+                st.session_state["postcode_lookup"] = (key, found_place)
         if found_place.place:
             place = found_place.place
             city = place.label
-            # Full postcode only for the directions links: kept in this session, never
-            # sent to Claude, saved or logged.
-            st.session_state["directions_from"] = found_place.trimmed_from or place.outcode
+            # The full postcode is only for the directions links: it stays in this
+            # session and is never sent to Claude, saved or logged.
+            st.session_state["directions_from"] = found_place.full_postcode or place.outcode
             st.caption(f"📍 {place.label}")
-            if found_place.trimmed_from:
-                st.caption(f"Using only the first half of your postcode ({place.outcode}). "
-                           "That's all Dutha needs.")
         else:
             st.warning(f"{found_place.error} Check it, or type your town instead.")
             city = st.text_input("Your town", placeholder="e.g. Hatfield").strip()
             st.session_state["directions_from"] = city
     else:
         st.session_state.pop("directions_from", None)
+        st.session_state.pop("postcode_lookup", None)
     max_travel = st.selectbox("How far will you travel?",
                               ["same town only", "within 30 minutes", "within 1 hour by train",
                                "anywhere in London", "online only"], index=2)
@@ -222,7 +229,7 @@ windows = [
 
 profile = UserProfile(
     city=city,
-    **({"postcode_area": place.outcode, "town": place.town, "district": place.district,
+    **({"town": place.town, "district": place.district,
         "latitude": place.latitude, "longitude": place.longitude} if place else {}),
     max_travel=max_travel, start_date=start_date, end_date=end_date,
     free_windows=windows, interests=interests, goals=goals, event_types=event_types,
@@ -239,7 +246,7 @@ elif left == 0:
     st.warning(f"You've used all {config.SEARCHES_PER_SESSION} searches for this visit. "
                "Your results are still here, and Prep me, Follow up and My plan still work.")
 elif not city:
-    st.info("Fill in **Your postcode area** in the sidebar (or your town) to find events near you.")
+    st.info("Fill in **Your postcode** in the sidebar (or your town) to find events near you.")
 else:
     st.caption(f"{left} of {config.SEARCHES_PER_SESSION} searches left for this visit.")
 if st.button("Find my events", type="primary", width="stretch",

@@ -1,7 +1,8 @@
 """Turn a UK postcode area into a town, district, county/region and lat/long.
 
-Uses the free postcodes.io API (no key). Only the outward code (the first half,
-e.g. AL10) is ever used for the location: a full postcode is checked, then cut down.
+Uses the free postcodes.io API (no key). A full postcode (AL10 9AB) is looked up with
+/postcodes, a partial one (AL10) with /outcodes. The full postcode is never cached here:
+st.cache_data is shared by every visitor, so the app keeps it in the visitor's session.
 """
 
 from __future__ import annotations
@@ -43,8 +44,9 @@ class Place:
 @dataclass
 class Lookup:
     place: Optional[Place] = None
-    trimmed_from: Optional[str] = None  # the full postcode the user typed, if any
+    full_postcode: Optional[str] = None  # normalised, e.g. "AL10 9AB", if one was typed
     error: Optional[str] = None
+    retry: bool = False  # True when the service couldn't be reached (worth trying again)
 
 
 def parse(text: str) -> tuple[str, Optional[str], Optional[str]]:
@@ -86,22 +88,7 @@ def _town(row: dict) -> str:
     return _first(row.get("admin_district"))
 
 
-# Errors are not cached by st.cache_data, so a network blip is retried next time.
-@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
-def full_postcode_exists(full: str) -> bool:
-    return _get(f"postcodes/{urllib.parse.quote(full)}") is not None
-
-
-@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
-def outcode_place(outward: str) -> Optional[Place]:
-    area = _get(f"outcodes/{urllib.parse.quote(outward)}")
-    if not area or area.get("latitude") is None:
-        return None
-    lat, lon = area["latitude"], area["longitude"]
-    # The outcode result lists every district it touches; the postcode nearest its
-    # centre gives one town, district and county/region.
-    near = _get("postcodes", {"lat": lat, "lon": lon, "limit": 1, "radius": 2000}) or []
-    row = near[0] if near else area
+def _place(row: dict, outward: str, lat: float, lon: float) -> Place:
     return Place(
         outcode=outward,
         town=_town(row),
@@ -112,16 +99,37 @@ def outcode_place(outward: str) -> Optional[Place]:
     )
 
 
+def full_postcode_place(full: str) -> Optional[Place]:
+    """Not cached on purpose (see module docstring)."""
+    row = _get(f"postcodes/{urllib.parse.quote(full)}")
+    if not row or row.get("latitude") is None:
+        return None
+    return _place(row, row.get("outcode") or full.split()[0], row["latitude"], row["longitude"])
+
+
+# Errors are not cached by st.cache_data, so a network blip is retried next time.
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+def outcode_place(outward: str) -> Optional[Place]:
+    area = _get(f"outcodes/{urllib.parse.quote(outward)}")
+    if not area or area.get("latitude") is None:
+        return None
+    lat, lon = area["latitude"], area["longitude"]
+    # The outcode result lists every district it touches; the postcode nearest its
+    # centre gives one town, district and county/region.
+    near = _get("postcodes", {"lat": lat, "lon": lon, "limit": 1, "radius": 2000}) or []
+    row = near[0] if near else area
+    return _place(row, outward, lat, lon)
+
+
 def lookup(text: str) -> Lookup:
     kind, outward, full = parse(text)
     if kind == "invalid":
         return Lookup(error=f"“{text.strip()}” doesn't look like a UK postcode.")
     try:
-        if kind == "full" and not full_postcode_exists(full):
-            return Lookup(error=f"Couldn't find the postcode {full}.")
-        place = outcode_place(outward)
+        place = full_postcode_place(full) if kind == "full" else outcode_place(outward)
     except LookupUnavailable:
-        return Lookup(error="Couldn't reach the postcode lookup service right now.")
+        return Lookup(error="Couldn't reach the postcode lookup service right now.", retry=True)
     if place is None:
-        return Lookup(error=f"Couldn't find the postcode area {outward}.")
-    return Lookup(place=place, trimmed_from=full)
+        what = f"the postcode {full}" if kind == "full" else f"the postcode area {outward}"
+        return Lookup(error=f"Couldn't find {what}.")
+    return Lookup(place=place, full_postcode=full)

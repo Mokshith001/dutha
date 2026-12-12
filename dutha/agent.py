@@ -84,16 +84,16 @@ If you confirmed no events at all, reply with <events>[]</events> and the left_o
 
 
 def describe_location(p: UserProfile) -> str:
-    if p.postcode_area and p.latitude is not None:
+    if p.latitude is not None and p.longitude is not None:
         district = f", {p.district} district" if p.district and p.district != p.town else ""
-        return (f"{p.town or p.city}{district} ({p.city}), postcode area {p.postcode_area}, "
+        return (f"{p.town or p.city}{district} ({p.city}), "
                 f"around latitude {p.latitude}, longitude {p.longitude}")
     return p.city
 
 
 def journey_start(p: UserProfile) -> str:
-    if p.postcode_area:
-        return f"{p.town or p.city} ({p.postcode_area}), the centre of my postcode area"
+    if p.latitude is not None and p.longitude is not None:
+        return f"my home in {p.town or p.city}, at latitude {p.latitude}, longitude {p.longitude}"
     return p.city
 
 
