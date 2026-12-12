@@ -27,30 +27,30 @@ st.html("""
     border-radius: 22px; padding: clamp(24px, 4vw, 44px);
     background: radial-gradient(circle at 95% 130%, transparent 22%, #ffffff16 22.2%,
         transparent 22.5% 31%, #ffffff16 31.2%, transparent 31.5%),
-        linear-gradient(115deg, #7A5236, #B3825A);
-    color: white;
+        linear-gradient(115deg, #C8A49F, #D8C4AC);
+    color: #3B2F2A;
 }
-.dutha-hero h1 {display:flex; align-items:center; gap:16px; color:white;
+.dutha-hero h1 {display:flex; align-items:center; gap:16px; color:#3B2F2A;
     font-size:clamp(38px, 5vw, 58px); letter-spacing:-.05em; padding:0}
-.dutha-logo {background:white; width:1.04em; height:1.04em;
+.dutha-logo {background:#3B2F2A; width:1.04em; height:1.04em;
     clip-path:polygon(0 36%,100% 0,64% 100%,45% 57%,79% 21%,36% 49%)}
-.dutha-tag {font-size:clamp(18px, 2vw, 24px); color:#F6DDB0; margin-top:6px}
+.dutha-tag {font-size:clamp(18px, 2vw, 24px); color:#3B2F2A; margin-top:6px}
 .dutha-steps {display:grid; grid-template-columns:repeat(3,1fr); gap:16px;
     list-style:none; padding:0; margin:0 0 12px}
 .dutha-steps li {display:flex; gap:12px; margin:0; font-size:14px; color:#51585d}
 .dutha-steps b {display:block; color:#222629; font-size:16px}
-.dutha-steps span {background:#A0673D; color:white; border-radius:50%;
+.dutha-steps span {background:#C8A49F; color:#3B2F2A; border-radius:50%;
     flex:0 0 34px; height:34px; text-align:center; line-height:34px; font-weight:bold}
 .dutha-name {margin:0; padding:0; font-size:1.5rem; line-height:1.25}
 .dutha-fit, .dutha-cost div {display:flex; justify-content:space-between; gap:8px}
 .dutha-badges {display:flex; flex-wrap:wrap; gap:8px}
 .dutha-badges span {border-radius:20px; padding:4px 12px; font-size:14px;
-    font-weight:600; background:#E8EFDF; color:#3F5A2A}
-.dutha-badges .warning {background:#FBEBD2; color:#8A5A14}
-.dutha-badges .danger {background:#F6DAD3; color:#8A2E1E}
-.dutha-badges .format {background:#EFE3D3; color:#5E4330}
-.dutha-tip {background:#FFF7EC; border-left:4px solid #C08A5B;
-    border-radius:8px; padding:12px 16px; color:#252a2e}
+    font-weight:600; background:#EEE4DA; color:#3B2F2A}
+.dutha-badges .warning {background:#D8C4AC; color:#3B2F2A}
+.dutha-badges .danger {background:#C8A49F; color:#3B2F2A}
+.dutha-badges .format {background:white; border:1px solid #D8C4AC; color:#3B2F2A}
+.dutha-tip {background:#EEE4DA; border-left:4px solid #C8A49F;
+    border-radius:8px; padding:12px 16px; color:#3B2F2A}
 .dutha-track {background:#e9ebed; height:9px; border-radius:8px; margin-top:7px}
 .dutha-track div {height:100%; border-radius:inherit}
 .dutha-cost {padding:16px 18px; background:#f5f6f7; border-radius:14px; font-size:15px}
@@ -316,7 +316,7 @@ if events:
             top_l, top_r = st.columns([3, 1], vertical_alignment="center")
             top_l.html(f'<h3 class="dutha-name">{escape(e.name)}</h3>')
             score = max(0, min(100, e.fit_score))
-            colour = "#6B8E4E" if score >= 80 else "#B07A4A" if score >= 60 else "#B8ADA3"
+            colour = "#8E6460" if score >= 80 else "#C8A49F" if score >= 60 else "#D8C4AC"
             top_r.html(f"""
                 <div class="dutha-fit"><b>Fit</b><strong>{score}/100</strong></div>
                 <div class="dutha-track" role="progressbar" aria-label="Event fit"
