@@ -35,26 +35,23 @@ def fits_schedule(event: Event, windows: list[TimeWindow]) -> bool | None:
 
 
 def within_budget(event: Event, budget: float) -> bool | None:
-    """True only if even the HIGH end of the travel estimate fits (and the ticket price is
-    known); False if the LOW end is already over (the total can only go up); else None.
+    """True/False when we know, None when the ticket price is unknown.
+
+    A known cost that is already over budget (e.g. travel alone) is False even if the
+    ticket price is unknown, because the total can only go up.
     """
-    if event.total_min > budget + 1e-9:
+    known = (event.ticket_cost_gbp or 0.0) + (event.travel_cost_gbp or 0.0)
+    if known > budget + 1e-9:
         return False
-    if event.total_max > budget + 1e-9 or event.ticket_cost_gbp is None:
+    if event.ticket_cost_gbp is None:
         return None
-    return True
-
-
-def may_be_over_budget(event: Event, budget: float) -> bool:
-    """The low end fits but the high end doesn't."""
-    return event.total_min <= budget + 1e-9 < event.total_max
+    return known <= budget + 1e-9
 
 
 def annotate(events: list[Event], profile: UserProfile) -> list[Event]:
     for e in events:
         e.fits_schedule = fits_schedule(e, profile.free_windows)
         e.within_budget = within_budget(e, profile.max_budget_gbp)
-        e.may_be_over_budget = may_be_over_budget(e, profile.max_budget_gbp)
     # Best first: fits schedule, within budget, then fit score
     def key(e: Event):
         return (e.fits_schedule is False, e.within_budget is False, -e.fit_score)

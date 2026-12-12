@@ -31,8 +31,7 @@ else:
     m2.metric("Total fit score", plan.total_fit)
     unknown = plan.unknown_cost_events
     m3.metric("Total cost", f"£{plan.total_cost:.2f}" + (" + ?" if unknown else ""),
-              help=f"Budget £{budget}. Travel is counted at the high end of its estimate.")
-    st.caption("Travel is counted at the high end of each estimate, to be safe.")
+              help=f"Budget £{budget}")
     if unknown:
         st.caption(f"{len(unknown)} event(s) have an unknown ticket price, counted as £0: "
                    + ", ".join(e.name for e in unknown) + ".")

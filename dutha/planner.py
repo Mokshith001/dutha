@@ -31,8 +31,7 @@ def clashes(a: Event, b: Event) -> bool:
 
 
 def known_cost(e: Event) -> float:
-    """Ticket plus the HIGH end of the travel estimate, to be safe."""
-    return e.total_max
+    return (e.ticket_cost_gbp or 0.0) + (e.travel_cost_gbp or 0.0)
 
 
 def cost_unknown(e: Event) -> bool:
