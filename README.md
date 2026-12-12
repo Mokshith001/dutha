@@ -55,6 +55,8 @@ dutha/ics.py           calendar export
 dutha/autofill.py      registration form auto-fill (Playwright + Claude)
 dutha/profile.py       your registration details (profile.json)
 tests/test_autofill.py offline auto-fill checks: python tests/test_autofill.py
+dutha/location.py      postcode area -> town, district, lat/long (free postcodes.io API, no key)
+tests/test_location.py postcode checks (uses postcodes.io): python tests/test_location.py
 dutha/models.py        data models
 dutha/demo_cache.json  backup of real, checked search results (not used by the app)
 ```

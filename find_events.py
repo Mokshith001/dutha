@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from dutha import config, limits
+from dutha import config, limits, location
 from dutha.agent import explain_error, find_events
 from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
@@ -83,7 +83,21 @@ def price(amount: float | None) -> str:
 # ---------- Sidebar: who you are ----------
 with st.sidebar:
     st.header("About you")
-    city = st.text_input("Where are you based?", placeholder="e.g. London, Manchester").strip()
+    postcode = st.text_input("Your postcode area", placeholder="e.g. AL10 or SW1A").strip()
+    place = None
+    city = ""
+    if postcode:
+        found_place = location.lookup(postcode)
+        if found_place.place:
+            place = found_place.place
+            city = place.label
+            st.caption(f"📍 {place.label}")
+            if found_place.trimmed_from:
+                st.caption(f"Using only the first half of your postcode ({place.outcode}). "
+                           "That's all Dutha needs.")
+        else:
+            st.warning(f"{found_place.error} Check it, or type your town instead.")
+            city = st.text_input("Your town", placeholder="e.g. Hatfield").strip()
     max_travel = st.selectbox("How far will you travel?",
                               ["same town only", "within 30 minutes", "within 1 hour by train",
                                "anywhere in London", "online only"], index=2)
@@ -163,7 +177,9 @@ windows = [
 ]
 
 profile = UserProfile(
-    city=city, max_travel=max_travel, start_date=start_date, end_date=end_date,
+    city=city,
+    **({"postcode_area": place.outcode, "town": place.town, "district": place.district,
+        "latitude": place.latitude, "longitude": place.longitude} if place else {}), max_travel=max_travel, start_date=start_date, end_date=end_date,
     free_windows=windows, interests=interests, goals=goals, event_types=event_types,
     max_budget_gbp=float(budget), about_me=about_me,
 )
@@ -177,7 +193,7 @@ elif left == 0:
     st.warning(f"You've used all {config.SEARCHES_PER_SESSION} searches for this visit. "
                "Your results are still here, and Prep me, Follow up and My plan still work.")
 elif not city:
-    st.info("Fill in **Where are you based?** in the sidebar to find events near you.")
+    st.info("Fill in **Your postcode area** in the sidebar (or your town) to find events near you.")
 else:
     st.caption(f"{left} of {config.SEARCHES_PER_SESSION} searches left for this visit.")
 if st.button("Find my events", type="primary", width="stretch",

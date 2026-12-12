@@ -64,10 +64,18 @@ the user can act on at this event).
 """
 
 
+def describe_location(p: UserProfile) -> str:
+    if p.postcode_area and p.latitude is not None:
+        district = f", {p.district} district" if p.district and p.district != p.town else ""
+        return (f"{p.town or p.city}{district} ({p.city}), postcode area {p.postcode_area}, "
+                f"around latitude {p.latitude}, longitude {p.longitude}")
+    return p.city
+
+
 def build_user_prompt(p: UserProfile) -> str:
     return f"""Find networking events for me.
 
-- Where I am: {p.city} (happy to travel {p.max_travel})
+- Where I am: {describe_location(p)} (happy to travel {p.max_travel})
 - Dates: {p.start_date.isoformat()} to {p.end_date.isoformat()}
 - My free time: {describe_windows(p.free_windows)}
 - Interests: {", ".join(p.interests) or "open to anything relevant to my goals"}
@@ -105,8 +113,10 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
                 on_progress=None) -> list[Event]:
     """Run the agent. on_progress(str) is called with short status updates."""
     client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
-    user_location = {"type": "approximate", "city": profile.city, "country": "GB",
-                     "timezone": "Europe/London"}
+    user_location = {"type": "approximate", "city": profile.town or profile.city,
+                     "country": "GB", "timezone": "Europe/London"}
+    if profile.district:
+        user_location["region"] = profile.district
     # Basic (non-dynamic-filtering) tool versions on purpose: with the newer ones Haiku
     # spent its whole search budget inside code execution and returned nothing.
     tools = [

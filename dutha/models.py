@@ -19,7 +19,13 @@ class TimeWindow(BaseModel):
 
 
 class UserProfile(BaseModel):
-    city: str
+    city: str  # what the user sees, e.g. "Hatfield, Hertfordshire" or a typed town
+    # From the postcode lookup (dutha/location.py), when there was one
+    postcode_area: Optional[str] = None
+    town: Optional[str] = None
+    district: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     max_travel: str = "within 1 hour by train"
     start_date: date
     end_date: date
