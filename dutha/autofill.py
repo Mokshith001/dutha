@@ -149,8 +149,10 @@ class FillPlan(BaseModel):
     skipped: list[FieldSkip]
 
 
-MAPPING_SYSTEM = """You fill in event registration forms on behalf of a student, using
-ONLY the facts in their profile. You are given the form's fields as JSON.
+MAPPING_SYSTEM = """You fill in event registration forms on behalf of the user, using
+ONLY the facts in their profile. The profile's status says whether they are a student,
+working professional, job seeker or career changer: answer "are you a student / what is
+your role / company / university" questions from it. You are given the form's fields as JSON.
 
 Return a plan: for each field either a value in `fills` or a reason in `skipped`.
 - Use the field id exactly as given.
@@ -158,7 +160,8 @@ Return a plan: for each field either a value in `fills` or a reason in `skipped`
 - select and radio fields: the value must be exactly one of the field's options.
 - checkbox fields: "true" or "false", only when the profile clearly answers it.
 - Free-text questions (e.g. "Why do you want to attend?"): a short, honest answer of
-  1-3 sentences in the first person, based only on the bio, course and the event.
+  1-3 sentences in the first person, based only on the bio, status, course or field,
+  job title and the event.
   Never invent experience, employers, achievements or facts.
 - Skip anything the profile does not answer (dietary needs, t-shirt size, pronouns,
   date of birth, address, company the user does not have, etc.). Do not guess.
@@ -194,7 +197,7 @@ def map_with_claude(fields: list[dict], profile: RegistrationProfile, event: Eve
     payload = {
         "event": {"name": event.name, "organiser": event.organiser, "type": event.event_type,
                   "what_you_gain": event.what_you_gain},
-        "profile": profile.model_dump(),
+        "profile": profile.facts(),
         "fields": [_describe(f) for f in fields],
     }
     response = client.messages.parse(
@@ -216,9 +219,13 @@ _RULES = [  # (pattern on label/name/placeholder/autocomplete, profile attribute
     (r"first.?name|given.?name|forename|fname", "first_name"),
     (r"last.?name|surname|family.?name|lname", "last_name"),
     (r"phone|mobile|tel\b|telephone", "phone"),
-    (r"universit|college|school|institution|company|organi[sz]ation|employer|affiliation", "university"),
+    (r"job.?title|\bposition\b|occupation|\brole\b", "job_title"),
+    (r"universit|college|school|institution", "university"),
+    (r"company|organi[sz]ation|employer|affiliation", "organisation"),
     (r"course|degree|major|subject|programme|program|field of study", "course"),
+    (r"industry|sector|profession|field of work|\bfield\b", "field"),
     (r"year of study|study year|which year|graduat|\byear\b", "year"),
+    (r"current status|which best describes|\bi am a\b|are you a", "status"),
     (r"\bname\b|full.?name", "full_name"),
     (r"about you|bio|tell us|why|describe|introduce|anything else", "bio"),
 ]
@@ -227,12 +234,14 @@ _RULES = [  # (pattern on label/name/placeholder/autocomplete, profile attribute
 def map_with_rules(fields: list[dict], profile: RegistrationProfile) -> FillPlan:
     """Simple keyword matching, used only if the Claude call fails (and in offline tests)."""
     fills, skipped = [], []
+    facts = profile.facts()  # hides student details for non-students and vice versa
     for f in fields:
         text = " ".join(str(f.get(k, "")) for k in ("label", "name", "placeholder", "autocomplete")).lower()
         value = ""
         for pattern, attr in _RULES:
             if re.search(pattern, text):
-                value = getattr(profile, attr) or ""
+                value = (facts.get(attr, "") if attr in RegistrationProfile.model_fields
+                         else getattr(profile, attr)) or ""
                 if attr == "bio" and f["type"] not in ("textarea", "text"):
                     value = ""
                 break
@@ -250,7 +259,13 @@ def map_with_rules(fields: list[dict], profile: RegistrationProfile) -> FillPlan
 
 def build_copy_text(profile: RegistrationProfile, answers: list[tuple[str, str]]) -> str:
     rows = [("Full name", profile.full_name), ("Email", profile.email), ("Phone", profile.phone),
-            ("University", profile.university), ("Course", profile.course), ("Year", profile.year),
+            ("I am a", profile.status),
+            ("University", profile.university if profile.is_student else ""),
+            ("Course", profile.course if profile.is_student else ""),
+            ("Year", profile.year if profile.is_student else ""),
+            ("Field or industry", "" if profile.is_student else profile.industry),
+            ("Job title", "" if profile.is_student else profile.job_title),
+            ("Company", "" if profile.is_student else profile.company),
             ("LinkedIn", profile.linkedin_url), ("GitHub", profile.github_url), ("Bio", profile.bio)]
     lines = [f"{k}: {v}" for k, v in rows if v]
     for question, answer in answers:

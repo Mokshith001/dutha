@@ -35,6 +35,8 @@ class UserProfile(BaseModel):
     event_types: list[str] = Field(default_factory=lambda: list(EVENT_TYPES))
     max_budget_gbp: float = 0.0
     about_me: str = ""
+    status: str = ""  # Student, Working professional, Job seeker, Career changer, Other
+    field: str = ""  # course for students, field or industry for everyone else
 
 
 class TravelLeg(BaseModel):

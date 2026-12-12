@@ -14,7 +14,7 @@ from dutha.agent import explain_error, find_events
 from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
 from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
-from dutha.profile import RegistrationProfile, load_profile, save_profile
+from dutha.profile import STATUSES, RegistrationProfile, load_profile, save_profile
 from dutha.schedule import WEEKDAYS, annotate
 
 load_dotenv()
@@ -153,20 +153,38 @@ with st.sidebar:
     if "reg_profile" not in st.session_state:
         st.session_state["reg_profile"] = RegistrationProfile() if hosted else load_profile()
     saved = st.session_state["reg_profile"]
+    # Outside the form so the fields below switch as soon as it changes.
+    if "status_select" not in st.session_state:  # start from the saved profile, once
+        st.session_state["status_select"] = saved.status if saved.status in STATUSES else None
+    status = st.selectbox("I am a...", STATUSES, key="status_select", placeholder="Choose one")
+    if (status or "") != saved.status:
+        saved = st.session_state["reg_profile"] = saved.model_copy(update={"status": status or ""})
+        if not hosted:
+            save_profile(saved)
     with st.form("profile_form", border=False):
         full_name = st.text_input("Full name", saved.full_name)
         email = st.text_input("Email", saved.email)
         phone = st.text_input("Phone (optional)", saved.phone)
-        university = st.text_input("University", saved.university)
-        course = st.text_input("Course", saved.course)
-        year = st.text_input("Year (e.g. Final year, 2nd year)", saved.year)
+        university, course, year = saved.university, saved.course, saved.year
+        industry, job_title, company = saved.industry, saved.job_title, saved.company
+        if saved.is_student:
+            university = st.text_input("University (optional)", saved.university)
+            course = st.text_input("Course (optional)", saved.course)
+            year = st.text_input("Year (optional, e.g. Final year, 2nd year)", saved.year)
+        else:
+            industry = st.text_input("Field or industry", saved.industry,
+                                     placeholder="e.g. Finance, Healthcare, Software")
+            job_title = st.text_input("Job title (optional)", saved.job_title)
+            company = st.text_input("Company (optional)", saved.company)
         linkedin_url = st.text_input("LinkedIn URL", saved.linkedin_url)
         github_url = st.text_input("GitHub URL", saved.github_url)
         bio = st.text_area("Short bio", saved.bio, height=80)
         if st.form_submit_button("Save profile", width="stretch"):
             st.session_state["reg_profile"] = RegistrationProfile(
                 full_name=full_name.strip(), email=email.strip(), phone=phone.strip(),
+                status=saved.status,
                 university=university.strip(), course=course.strip(), year=year.strip(),
+                industry=industry.strip(), job_title=job_title.strip(), company=company.strip(),
                 linkedin_url=linkedin_url.strip(), github_url=github_url.strip(), bio=bio.strip())
             if not hosted:
                 save_profile(st.session_state["reg_profile"])
@@ -205,9 +223,11 @@ windows = [
 profile = UserProfile(
     city=city,
     **({"postcode_area": place.outcode, "town": place.town, "district": place.district,
-        "latitude": place.latitude, "longitude": place.longitude} if place else {}), max_travel=max_travel, start_date=start_date, end_date=end_date,
+        "latitude": place.latitude, "longitude": place.longitude} if place else {}),
+    max_travel=max_travel, start_date=start_date, end_date=end_date,
     free_windows=windows, interests=interests, goals=goals, event_types=event_types,
     max_budget_gbp=float(budget), about_me=about_me,
+    status=reg_profile.status, field=reg_profile.field,
 )
 
 # ---------- Run the agent ----------
@@ -232,11 +252,14 @@ if st.button("Find my events", type="primary", width="stretch",
         limits.use_session_search(st.session_state)
         with st.status("Dutha is searching the web... (usually 1-2 minutes)", expanded=True) as status:
             try:
-                found = find_events(profile, api_key=api_key, on_progress=status.write)
+                stats = {}
+                found = find_events(profile, api_key=api_key, on_progress=status.write, stats=stats)
+                st.session_state["left_out"] = stats.get("left_out", 0)
                 st.session_state["events"] = annotate(found, profile)
                 status.update(label=f"Found {len(found)} event(s)", state="complete", expanded=False)
             except Exception as exc:  # never fall back to fake events: say what went wrong
                 st.session_state["events"] = []
+                st.session_state["left_out"] = 0
                 st.session_state["search_error"] = explain_error(exc)
                 status.update(label="Search failed", state="error", expanded=False)
         st.session_state["searched"] = True
@@ -246,8 +269,12 @@ events = st.session_state.get("events", [])
 if st.session_state.get("search_error"):
     st.error(st.session_state["search_error"])
 elif st.session_state.get("searched") and not events:
-    st.info("No events found that match. Try a wider date range, travelling further, "
-            "or more event types.")
+    st.info("Dutha couldn't confirm any events for these dates and interests. Try a wider "
+            "date range, more interests, a bigger budget, or travelling further.")
+if not st.session_state.get("search_error") and st.session_state.get("left_out"):
+    n = st.session_state["left_out"]
+    st.caption(f"{n} event{' was' if n == 1 else 's were'} left out because their details "
+               "couldn't be confirmed.")
 
 # ---------- Results ----------
 def is_online(e) -> bool:

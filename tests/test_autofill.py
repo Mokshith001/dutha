@@ -18,7 +18,7 @@ from dutha.profile import RegistrationProfile  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 PROFILE = RegistrationProfile(
-    full_name="Asha Test Kumar", email="asha@example.com", phone="07700 900123",
+    full_name="Asha Test Kumar", email="asha@example.com", phone="07700 900123", status="Student",
     university="Example University", course="Computer Science", year="Final year",
     linkedin_url="https://linkedin.com/in/asha-test", github_url="https://github.com/asha-test",
     bio="Final-year CS student interested in AI and meeting engineers.")

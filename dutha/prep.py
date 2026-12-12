@@ -19,9 +19,13 @@ class PrepPack(BaseModel):
     research: str = Field(description="One specific thing to research beforehand")
 
 
-SYSTEM = """You help a student get ready for a networking event. Use only the facts in
-their profile and the event details: never invent experience, projects, employers or
-achievements. Write in plain, natural British English.
+SYSTEM = """You help someone get ready for a networking event. Their profile says whether
+they are a student, working professional, job seeker or career changer, and their course
+or field: pitch everything to that (a student asks about internships and grad roles, a
+professional about peers and partners, a job seeker about hiring, a career changer about
+moving into the field). Use only the facts in their profile and the event details: never
+invent experience, projects, employers or achievements. Write in plain, natural British
+English.
 
 - intro: a 30-second spoken introduction (60-80 words) in the first person, tailored
   to this event: who they are, what they're into, and what they hope to get from it.
@@ -41,7 +45,7 @@ def _event_facts(e: Event) -> dict:
 
 
 def _profile_facts(p: RegistrationProfile) -> dict:
-    return {k: v for k, v in p.model_dump().items() if k not in ("email", "phone") and v}
+    return p.facts(exclude=("email", "phone"))
 
 
 def prep_with_claude(event: Event, profile: RegistrationProfile, api_key: str,

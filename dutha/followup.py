@@ -21,9 +21,10 @@ class FollowUp(BaseModel):
     email_body: str
 
 
-SYSTEM = f"""You draft follow-up messages for a student who met someone at a networking
-event. Use only the facts given (the event, the person's name, the student's note about
-them, and the student's profile). Never invent shared history, promises or details that
+SYSTEM = f"""You draft follow-up messages for someone who met a person at a networking
+event. Their profile says whether they are a student, working professional, job seeker or
+career changer, and their course or field: make the ask fit that. Use only the facts
+given (the event, the person's name, the user's note about them, and the user's profile). Never invent shared history, promises or details that
 are not in the note. Write warm, natural, concise British English, no clichés.
 
 - linkedin_message: a connection request note, UNDER {LINKEDIN_LIMIT - 20} characters
@@ -31,7 +32,7 @@ are not in the note. Write warm, natural, concise British English, no clichés.
 - email_subject: short and specific.
 - email_body: 80-150 words. Greeting with their first name, a reminder of where you
   met and what you talked about, one clear, low-effort ask or next step that fits the
-  note, thanks, and sign off with the student's full name. Plain text, no placeholders
+  note, thanks, and sign off with the user's full name. Plain text, no placeholders
   unless a fact is missing.
 """
 
@@ -56,7 +57,7 @@ def followup_with_claude(event: Event, person: str, note: str, profile: Registra
                   "date": event.start.date().isoformat() if event.start else None},
         "person_met": person,
         "my_note_about_them": note,
-        "me": {k: v for k, v in profile.model_dump().items() if k not in ("phone",) and v},
+        "me": profile.facts(exclude=("phone",)),
     }
     response = client.messages.parse(
         model=model or DEFAULT_MODEL,

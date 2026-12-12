@@ -14,7 +14,8 @@ DEFAULT_MODEL = os.getenv("DUTHA_MODEL", "claude-haiku-5-5")
 MAX_SEARCHES = int(os.getenv("DUTHA_MAX_SEARCHES", "10"))
 MAX_FETCHES = int(os.getenv("DUTHA_MAX_FETCHES", "10"))
 
-SYSTEM_PROMPT = """You are Dutha, a networking scout for students and early-career people.
+SYSTEM_PROMPT = """You are Dutha, a networking scout for students, working professionals,
+job seekers and career changers.
 Your job: find REAL, upcoming networking events in ANY field that match the user's
 interests and goals (not only tech: business, arts, science, healthcare, law, finance,
 social impact, and so on), that the user can actually attend, and explain what they
@@ -54,8 +55,8 @@ Rules:
   "from": "...", "to": "...", "cost_gbp": number}. Name real stops and stations
   (e.g. "Hatfield station", "King's Cross"). cost_gbp is your ESTIMATE of that leg's
   RETURN fare (there and back), using typical UK fares, off-peak where the event time
-  allows. If the user is a student (see About me), assume a 16-25 Railcard (1/3 off
-  rail fares) and say so in cost_notes. Leave out short walks. An estimate is
+  allows. Only if the user's status is Student, assume a 16-25 Railcard (1/3 off rail
+  fares) and say so in cost_notes; otherwise use standard adult fares, no railcard. Leave out short walks. An estimate is
   expected; you do not need to look fares up. travel_cost_gbp must equal the sum of
   the legs' cost_gbp. Online events: travel_legs [] and travel_cost_gbp 0. Within
   walking distance: travel_legs [] and travel_cost_gbp 0.
@@ -71,6 +72,11 @@ format ("in-person" | "online" | "hybrid"), url, ticket_cost_gbp,
 travel_cost_gbp, travel_legs, cost_notes, what_you_gain (list of 2-4 short strings),
 who_you_will_meet, fit_score (0-100), why_it_fits, networking_tip (one sentence
 the user can act on at this event).
+After </events>, add <left_out>N</left_out>: the number of promising candidate events you
+found but left out ONLY because you could not confirm their details (no event page of
+their own, the date or year could not be checked, or the page could not be opened).
+Do not count events left out for being a weak match, the wrong type or past. Use 0 if none.
+If you confirmed no events at all, reply with <events>[]</events> and the left_out tag.
 """
 
 
@@ -92,7 +98,9 @@ def build_user_prompt(p: UserProfile) -> str:
 - What I want out of it: {", ".join(p.goals) or "meet people in my field"}
 - Event types I want: {", ".join(p.event_types) or "any kind of networking event"}
 - Max total budget per event (ticket + travel): GBP {p.max_budget_gbp:.2f}
-- About me: {p.about_me or "a university student"}
+- I am: {p.status or "not stated"}
+- My field: {p.field or "not stated"}
+- About me: {p.about_me or "not stated"}
 """
 
 
@@ -101,6 +109,11 @@ def _extract_text(content) -> str:
 
 
 def parse_events(text: str) -> list[Event]:
+    return _parse(text)[0]
+
+
+def _parse(text: str) -> tuple[list[Event], int]:
+    """(events, number of malformed items skipped)."""
     match = re.search(r"<events>(.*?)</events>", text, re.S)
     raw = match.group(1) if match else text
     # Fall back to the first JSON array in the text
@@ -110,18 +123,28 @@ def parse_events(text: str) -> list[Event]:
             raise ValueError("The agent did not return a list of events.")
         raw = arr.group(0)
     data = json.loads(raw)
-    events = []
+    events, bad = [], 0
     for item in data:
         try:
             events.append(Event.model_validate(item))
         except Exception:
-            continue  # skip a malformed event rather than failing the whole search
-    return events
+            bad += 1  # skip a malformed event rather than failing the whole search
+    return events, bad
+
+
+def _left_out_by_claude(text: str) -> int:
+    m = re.search(r"<left_out>\s*(\d+)\s*</left_out>", text)
+    return int(m.group(1)) if m else 0
 
 
 def find_events(profile: UserProfile, api_key: str | None = None, model: str | None = None,
-                on_progress=None) -> list[Event]:
-    """Run the agent. on_progress(str) is called with short status updates."""
+                on_progress=None, stats: dict | None = None) -> list[Event]:
+    """Run the agent. on_progress(str) is called with short status updates.
+
+    If given, stats["left_out"] is set to how many found events were dropped because
+    their details couldn't be confirmed (by Claude, or here: malformed, no event page,
+    no date or a date outside the range).
+    """
     client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
     user_location = {"type": "approximate", "city": profile.town or profile.city,
                      "country": "GB", "timezone": "Europe/London"}
@@ -172,10 +195,14 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
             continue
         break
 
-    events = parse_events(text)
-    kept = [e for e in events if e.start and profile.start_date <= e.start.date() <= profile.end_date]
+    events, malformed = _parse(text)
+    kept = [e for e in events if e.url and e.start
+            and profile.start_date <= e.start.date() <= profile.end_date]
     if len(kept) < len(events):
-        say(f"Dropped {len(events) - len(kept)} event(s) with no date or a date outside your range")
+        say(f"Dropped {len(events) - len(kept)} event(s) with no event page, no date "
+            "or a date outside your range")
+    if stats is not None:
+        stats["left_out"] = _left_out_by_claude(text) + malformed + len(events) - len(kept)
     return kept
 
 

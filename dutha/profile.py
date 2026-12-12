@@ -8,17 +8,46 @@ from pydantic import BaseModel
 
 PROFILE_PATH = Path(__file__).resolve().parent.parent / "profile.json"
 
+STATUSES = ["Student", "Working professional", "Job seeker", "Career changer", "Other"]
+STUDENT_ONLY = ("university", "course", "year")
+WORK_ONLY = ("industry", "job_title", "company")
+
 
 class RegistrationProfile(BaseModel):
     full_name: str = ""
     email: str = ""
     phone: str = ""
+    status: str = ""  # one of STATUSES, or "" if not chosen
+    # Students
     university: str = ""
     course: str = ""
     year: str = ""
+    # Everyone else
+    industry: str = ""  # field or industry, e.g. Finance, Healthcare, Software
+    job_title: str = ""
+    company: str = ""
     linkedin_url: str = ""
     github_url: str = ""
     bio: str = ""
+
+    @property
+    def is_student(self) -> bool:
+        return self.status == "Student"
+
+    @property
+    def field(self) -> str:
+        """Course for students, field or industry for everyone else."""
+        return self.course if self.is_student else self.industry
+
+    @property
+    def organisation(self) -> str:
+        return self.university if self.is_student else self.company
+
+    def facts(self, exclude: tuple[str, ...] = ()) -> dict:
+        """Filled-in details that fit the status: no stale university for a professional."""
+        hidden = WORK_ONLY if self.is_student else STUDENT_ONLY
+        return {k: v for k, v in self.model_dump().items()
+                if v and k not in hidden and k not in exclude}
 
     @property
     def first_name(self) -> str:
