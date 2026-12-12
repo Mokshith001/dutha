@@ -97,7 +97,7 @@ def leg_label(leg) -> str:
 
 
 def leg_price(amount: float | None) -> str:
-    return "?" if amount is None else f"£{amount:.2f}"
+    return "?" if amount is None else "Free" if amount == 0 else f"£{amount:.2f}"
 
 
 # ---------- Sidebar: who you are ----------

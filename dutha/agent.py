@@ -46,20 +46,23 @@ Rules:
   booking fees (look at the ticket section and the page's structured data, e.g.
   "lowPrice"). Use 0 only when the page says the event is free.
 - Travel: for each in-person or hybrid event, plan the realistic public transport route
-  from the user's postcode area (use the latitude/longitude given) to the venue, e.g.
-  a local bus to the nearest railway station, then the train into the city, then the
-  tube or a bus to the venue if needed. Start from the centre of the user's postcode
-  area, not from the station: if the nearest station is more than about a 15-minute
-  walk from there, the first leg is a local bus to it. Return it as travel_legs, in order, going
-  there: a list of {"mode": "bus" | "train" | "tube" | "tram" | "coach" | "walk",
-  "from": "...", "to": "...", "cost_gbp": number}. Name real stops and stations
-  (e.g. "Hatfield station", "King's Cross"). cost_gbp is your ESTIMATE of that leg's
-  RETURN fare (there and back), using typical UK fares, off-peak where the event time
-  allows. Only if the user's status is Student, assume a 16-25 Railcard (1/3 off rail
-  fares) and say so in cost_notes; otherwise use standard adult fares, no railcard. Leave out short walks. An estimate is
+  from the user's journey start (given in the request) to the venue, and return it as
+  travel_legs, in order, going there: a list of {"mode": "bus" | "train" | "tube" |
+  "tram" | "coach" | "walk", "from": "...", "to": "...", "cost_gbp": number}.
+  The FIRST leg must start at the journey start itself (its "from" is the journey
+  start), never at a railway station: the user does not live at the station.
+    * If the nearest useful station is more than about a 15-minute walk away (roughly
+      1 km or more), the first leg is a local bus to that station.
+    * Otherwise the first leg is a walk to the station, with cost_gbp 0.
+  Then the train into the city, then the tube, tram or a bus to the venue if needed.
+  Name real stops and stations (e.g. "Hatfield station", "King's Cross"). cost_gbp is
+  your ESTIMATE of that leg's RETURN fare (there and back), using typical UK fares,
+  off-peak where the event time allows. Only if the user's status is Student, assume a
+  16-25 Railcard (1/3 off rail fares) and say so in cost_notes; otherwise use standard
+  adult fares, no railcard. Leave out short walks after the first leg. An estimate is
   expected; you do not need to look fares up. travel_cost_gbp must equal the sum of
-  the legs' cost_gbp. Online events: travel_legs [] and travel_cost_gbp 0. Within
-  walking distance: travel_legs [] and travel_cost_gbp 0.
+  the legs' cost_gbp. Online events: travel_legs [] and travel_cost_gbp 0. Venue
+  within walking distance of the journey start: travel_legs [] and travel_cost_gbp 0.
 - Be specific in what_you_gain: name the kind of people, skills or opportunities.
 - Return up to 10 events, best first. Fewer is fine: do not pad the list with weak
   matches (fit_score below 50) or events you could not verify.
@@ -88,10 +91,17 @@ def describe_location(p: UserProfile) -> str:
     return p.city
 
 
+def journey_start(p: UserProfile) -> str:
+    if p.postcode_area:
+        return f"{p.town or p.city} ({p.postcode_area}), the centre of my postcode area"
+    return p.city
+
+
 def build_user_prompt(p: UserProfile) -> str:
     return f"""Find networking events for me.
 
 - Where I am: {describe_location(p)} (happy to travel {p.max_travel})
+- Journey start for travel_legs: {journey_start(p)}
 - Dates: {p.start_date.isoformat()} to {p.end_date.isoformat()}
 - My free time: {describe_windows(p.free_windows)}
 - Interests: {", ".join(p.interests) or "open to anything relevant to my goals"}
