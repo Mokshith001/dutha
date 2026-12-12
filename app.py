@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import os
 from datetime import date, time, timedelta
+from html import escape
 
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from dutha.agent import find_events, load_sample_events
+from dutha.agent import demo_uses_real_events, find_events, load_sample_events
 from dutha.autofill import AutofillResult, attend, window_open
 from dutha.ics import build_ics
 from dutha.models import EVENT_TYPES, TimeWindow, UserProfile
@@ -18,8 +19,65 @@ from dutha.schedule import WEEKDAYS, annotate
 load_dotenv()
 st.set_page_config(page_title="Dutha - networking event finder", page_icon="🕊️", layout="wide")
 
-st.title("🕊️ Dutha")
-st.caption("Your messenger for networking: tell it when you're free, it finds events worth going to.")
+st.html("""
+<style>
+.stMainBlockContainer {max-width: 1120px; padding-top: 4rem}
+.dutha-hero {
+    border-radius: 22px; padding: clamp(24px, 4vw, 44px);
+    background: radial-gradient(circle at 95% 130%, transparent 22%, #ffffff16 22.2%,
+        transparent 22.5% 31%, #ffffff16 31.2%, transparent 31.5%),
+        linear-gradient(115deg, #292e32, #535b61);
+    color: white;
+}
+.dutha-hero h1 {display:flex; align-items:center; gap:16px; color:white;
+    font-size:clamp(38px, 5vw, 58px); letter-spacing:-.05em; padding:0}
+.dutha-logo {background:white; width:1.04em; height:1.04em;
+    clip-path:polygon(0 36%,100% 0,64% 100%,45% 57%,79% 21%,36% 49%)}
+.dutha-tag {font-size:clamp(18px, 2vw, 24px); color:#f5f6f7; margin-top:6px}
+.dutha-steps {display:grid; grid-template-columns:repeat(3,1fr); gap:16px;
+    list-style:none; padding:0; margin:0 0 12px}
+.dutha-steps li {display:flex; gap:12px; margin:0; font-size:14px; color:#51585d}
+.dutha-steps b {display:block; color:#222629; font-size:16px}
+.dutha-steps span {background:#e9ebed; color:#383e43; border-radius:50%;
+    flex:0 0 34px; height:34px; text-align:center; line-height:34px; font-weight:bold}
+.dutha-name {margin:0; padding:0; font-size:1.5rem; line-height:1.25}
+.dutha-fit, .dutha-cost div {display:flex; justify-content:space-between; gap:8px}
+.dutha-badges {display:flex; flex-wrap:wrap; gap:8px}
+.dutha-badges span {border-radius:20px; padding:4px 12px; font-size:14px;
+    font-weight:600; background:#e9ebed; color:#383e43}
+.dutha-badges .warning {background:#383e43; color:white}
+.dutha-badges .format {background:white; border:1px solid #b5babd; color:#383e43}
+.dutha-tip {background:#f5f6f7; border-left:4px solid #555e65;
+    border-radius:8px; padding:12px 16px; color:#252a2e}
+.dutha-track {background:#e9ebed; height:9px; border-radius:8px; margin-top:7px}
+.dutha-track div {height:100%; border-radius:inherit}
+.dutha-cost {padding:16px 18px; background:#f5f6f7; border-radius:14px; font-size:15px}
+.dutha-cost div + div {margin-top:8px}
+.dutha-cost div:last-child {border-top:1px solid #d6d9db; padding-top:10px;
+    font-size:18px; font-weight:700}
+@media (max-width:760px) {.dutha-steps {grid-template-columns:1fr}}
+</style>
+<header class="dutha-hero">
+    <h1><span class="dutha-logo" aria-hidden="true"></span>Dutha</h1>
+    <div class="dutha-tag">Your messenger for networking</div>
+</header>
+""")
+
+st.subheader("How it works")
+st.html("""
+<ol class="dutha-steps">
+    <li><span>1</span><div><b>Set your preferences</b>Share your interests, goals and budget in the sidebar.</div></li>
+    <li><span>2</span><div><b>Choose your free time</b>Pick dates and tick the days that work.</div></li>
+    <li><span>3</span><div><b>Build your plan</b>Compare matches and save picks to your calendar.</div></li>
+</ol>
+""")
+
+
+def price(amount: float | None) -> str:
+    """£ amount, 'Free' for 0 and 'Unknown' for missing."""
+    if amount is None:
+        return "Unknown"
+    return "Free" if amount == 0 else f"£{amount:.2f}"
 
 # ---------- Sidebar: who you are ----------
 with st.sidebar:
@@ -75,7 +133,7 @@ with st.sidebar:
     demo = st.toggle("Demo mode (sample events, no API calls)", value=not bool(api_key))
 
 # ---------- Main: when you're free ----------
-st.subheader("1. When are you free?")
+st.subheader("When are you free?")
 c1, c2 = st.columns(2)
 start_date = c1.date_input("From", date.today())
 end_date = c2.date_input("To", date.today() + timedelta(days=14))
@@ -108,11 +166,12 @@ profile = UserProfile(
 )
 
 # ---------- Run the agent ----------
-st.subheader("2. Find events")
-if st.button("🔎 Send Dutha out", type="primary", width="stretch"):
+if demo:
+    st.caption("Demo mode · Real events found earlier, cached for the demo. No API calls."
+               if demo_uses_real_events() else "Demo mode · Made-up sample events. No API calls.")
+if st.button("Find my events", type="primary", width="stretch"):
     if demo:
         events = load_sample_events()
-        st.info("Demo mode: these are made-up sample events. Add an API key for real ones.")
     else:
         with st.status("Dutha is searching the web...", expanded=True) as status:
             try:
@@ -147,31 +206,44 @@ def show_autofill(res: AutofillResult, i: int) -> None:
 
 
 if events:
-    st.subheader("3. Your picks")
+    st.subheader("Your picks")
     chosen = []
     for i, e in enumerate(events):
         with st.container(border=True):
-            top_l, top_r = st.columns([4, 1])
-            top_l.markdown(f"### {e.name}")
-            top_r.metric("Fit", f"{e.fit_score}/100")
+            top_l, top_r = st.columns([3, 1], vertical_alignment="center")
+            top_l.html(f'<h3 class="dutha-name">{escape(e.name)}</h3>')
+            score = max(0, min(100, e.fit_score))
+            colour = "#30363a" if score >= 80 else "#555e65" if score >= 70 else "#767e83"
+            top_r.html(f"""
+                <div class="dutha-fit"><b>Fit</b><strong>{score}/100</strong></div>
+                <div class="dutha-track" role="progressbar" aria-label="Event fit"
+                     aria-valuenow="{score}" aria-valuemin="0" aria-valuemax="100">
+                    <div style="width:{score}%; background:{colour}"></div>
+                </div>
+            """)
 
             when = e.start.strftime("%a %d %b, %H:%M") if e.start else "Date not found"
+            incomplete = e.ticket_cost_gbp is None or e.travel_cost_gbp is None
             badges = []
             if e.fits_schedule is True:
-                badges.append(":green-badge[Fits your free time]")
+                badges.append("<span>Fits your free time</span>")
             elif e.fits_schedule is False:
-                badges.append(":orange-badge[Clashes with your schedule]")
-            if e.within_budget is True:
-                badges.append(":green-badge[Within budget]")
-            elif e.within_budget is False:
-                badges.append(":red-badge[Over budget]")
-            if e.event_type:
-                badges.append(f":violet-badge[{e.event_type}]")
+                badges.append('<span class="warning">Clashes with your schedule</span>')
+            if e.within_budget is False:  # known costs alone are over budget
+                badges.append('<span class="warning">Over budget</span>')
+            elif incomplete:
+                badges.append('<span class="warning">Cost incomplete</span>')
+            elif e.within_budget is True:
+                badges.append("<span>Within budget</span>")
             if e.format:
-                badges.append(f":blue-badge[{e.format}]")
-            st.markdown(f"📅 **{when}** · 📍 {e.location or 'TBC'}  \n" + " ".join(badges))
+                badges.append(f'<span class="format">{escape(e.format)}</span>')
+            if e.event_type:
+                badges.append(f'<span class="format">{escape(e.event_type)}</span>')
+            st.markdown(f"📅 **{when}** · 📍 {e.location or 'TBC'}")
+            if badges:
+                st.html(f'<div class="dutha-badges">{"".join(badges)}</div>')
 
-            a, b = st.columns(2)
+            a, b = st.columns([3, 2])
             with a:
                 st.markdown("**What you'll gain**")
                 for g in e.what_you_gain:
@@ -179,18 +251,26 @@ if events:
                 if e.who_you_will_meet:
                     st.markdown(f"**Who you'll meet:** {e.who_you_will_meet}")
             with b:
-                total = e.total_cost_gbp
-                st.markdown("**Cost**")
-                st.markdown(
-                    f"- Ticket: {'unknown' if e.ticket_cost_gbp is None else f'£{e.ticket_cost_gbp:.2f}'}\n"
-                    f"- Travel (est.): {'unknown' if e.travel_cost_gbp is None else f'£{e.travel_cost_gbp:.2f}'}\n"
-                    f"- **Total: {'unknown' if total is None else f'£{total:.2f}'}**")
+                known = (e.ticket_cost_gbp or 0.0) + (e.travel_cost_gbp or 0.0)
+                if e.ticket_cost_gbp is None and e.travel_cost_gbp is None:
+                    total = "Unknown"
+                elif incomplete:
+                    total = f"{price(known)} + ?" if known else "Unknown"
+                else:
+                    total = price(known)
+                st.html(f"""
+                    <div class="dutha-cost">
+                        <div>Ticket <b>{price(e.ticket_cost_gbp)}</b></div>
+                        <div>Travel (est.) <b>{price(e.travel_cost_gbp)}</b></div>
+                        <div>Total <span>{escape(total)}</span></div>
+                    </div>
+                """)
                 if e.cost_notes:
                     st.caption(e.cost_notes)
             if e.why_it_fits:
                 st.markdown(f"**Why it fits you:** {e.why_it_fits}")
             if e.networking_tip:
-                st.info(f"💡 {e.networking_tip}")
+                st.html(f'<div class="dutha-tip"><b>Networking tip</b> · {escape(e.networking_tip)}</div>')
             l, m, r = st.columns([1, 1, 1])
             if e.url:
                 l.link_button("Open event page", e.url)

@@ -149,6 +149,11 @@ def find_events(profile: UserProfile, api_key: str | None = None, model: str | N
     return kept
 
 
+def demo_uses_real_events() -> bool:
+    """True when demo mode will show cached real events rather than made-up samples."""
+    return any(not e.name.startswith("[Sample]") for e in load_sample_events())
+
+
 def load_sample_events() -> list[Event]:
     """Events for demo mode: real, checked results from demo_cache.json when it exists
     and still has upcoming events, otherwise the made-up sample_events.json."""
